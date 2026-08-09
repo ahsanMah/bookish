@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+
+<helmet>
+  <link rel="stylesheet" href="_ds/broadsheet-58f5179c-7ce6-486d-a9e1-98556384198e/styles.css">
+  <script src="_ds/broadsheet-58f5179c-7ce6-486d-a9e1-98556384198e/_ds_bundle.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/duotone/style.css">
+  <style>
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes pulse { 0%,100% { opacity: 0.4; } 50% { opacity: 1; } }
+    a { color: var(--color-accent); }
+    a:hover { color: var(--color-accent-600); }
+  </style>
+</helmet>
+
+<!-- Top nav -->
+<div style="display: flex; align-items: center; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-divider); background: var(--color-bg); position: sticky; top: 0; z-index: 100;">
+  <span style="font-family: var(--font-heading); font-weight: var(--font-heading-weight); font-size: 18px; margin-right: auto;">Reader</span>
+  <div style="display: flex; align-items: center; gap: var(--space-2);">
+    <span style="font-size: 12px; color: var(--color-neutral-600);">{{ highlightCount }} highlights</span>
+    <button class="btn btn-secondary" style="font-size: 13px; padding: 6px 12px;" onClick="{{ exportNotes }}">
+      <i class="ph-duotone ph-export" style="font-size: 16px;"></i> Export
+    </button>
+  </div>
+</div>
+
+<!-- Main layout: left margin | article | right margin -->
+<div style="display: grid; grid-template-columns: 240px 1fr 240px; min-height: calc(100vh - 52px); position: relative;" id="reader-layout">
+  <!-- Left margin comments -->
+  <div style="padding: var(--space-4) var(--space-3); position: relative;" id="margin-left">
+    <sc-for list="{{ leftComments }}" as="c">
+      <div style="position: absolute; width: 210px; top: {{ c.top }}; animation: fadeIn 0.2s ease;" id="{{ c.id }}">
+        <!-- Collapsed header — always visible, clickable -->
+        <div style="display: flex; align-items: flex-start; gap: var(--space-1); cursor: pointer;" onClick="{{ c.toggleCollapse }}">
+          <div style="width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; background: {{ c.color }};"></div>
+          <span style="font-size: 11px; color: var(--color-neutral-600); font-style: italic; line-height: 1.3; flex: 1; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">{{ c.snippet }}</span>
+          <i class="ph-duotone {{ c.chevronIcon }}" style="font-size: 12px; color: var(--color-neutral-500); margin-top: 3px; flex-shrink: 0; transition: transform 0.15s;"></i>
+          <sc-if value="{{ c.hasMessages }}" hint-placeholder-val="{{ false }}">
+            <span style="font-size: 10px; color: var(--color-accent); font-weight: 600; margin-top: 2px; flex-shrink: 0;">{{ c.messageCount }}</span>
+          </sc-if>
+        </div>
+        <!-- Expanded body — scrollable -->
+        <sc-if value="{{ c.isExpanded }}" hint-placeholder-val="{{ false }}">
+          <div style="max-height: 280px; overflow-y: auto; margin-top: var(--space-1); scrollbar-width: thin; scrollbar-color: var(--color-neutral-300) transparent;">
+            <sc-for list="{{ c.messages }}" as="msg">
+              <div style="padding: var(--space-2); margin-bottom: 2px; border-radius: var(--radius-md); font-size: 12px; line-height: 1.45; background: {{ msg.bgColor }}; color: {{ msg.textColor }};">
+                <sc-if value="{{ msg.isUser }}" hint-placeholder-val="{{ false }}">
+                  <span style="font-weight: 600; font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-neutral-500); display: block; margin-bottom: 2px;">You</span>
+                </sc-if>
+                <sc-if value="{{ msg.isAssistant }}" hint-placeholder-val="{{ false }}">
+                  <span style="font-weight: 600; font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-accent-700); display: block; margin-bottom: 2px;">Assistant</span>
+                </sc-if>
+                <sc-if value="{{ msg.isLoading }}" hint-placeholder-val="{{ false }}">
+                  <span style="font-size: 11px; color: var(--color-accent); animation: pulse 1.2s ease infinite;">Thinking…</span>
+                </sc-if>
+                <sc-if value="{{ msg.isNotLoading }}" hint-placeholder-val="{{ true }}">
+                  <span>{{ msg.text }}</span>
+                </sc-if>
+              </div>
+            </sc-for>
+            <!-- Reply input -->
+            <sc-if value="{{ c.showInput }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; gap: 4px; margin-top: 4px;">
+                <input class="input" style="font-size: 12px; min-height: 28px; padding: 4px 8px; flex: 1;"
+                  placeholder="Ask a follow-up…" value="{{ c.inputVal }}"
+                  onKeyDown="{{ c.onKeyDown }}" onInput="{{ c.onInput }}" />
+                <button class="btn btn-icon btn-primary" style="width: 28px; height: 28px; flex-shrink: 0;" onClick="{{ c.onSend }}">
+                  <i class="ph-duotone ph-arrow-right" style="font-size: 14px;"></i>
+                </button>
+              </div>
+            </sc-if>
+            <sc-if value="{{ c.hideInput }}" hint-placeholder-val="{{ true }}">
+              <button class="btn btn-ghost" style="font-size: 11px; padding: 2px 4px; margin-top: 2px;" onClick="{{ c.toggleInput }}">
+                <i class="ph-duotone ph-chat-dots" style="font-size: 13px;"></i> Reply
+              </button>
+            </sc-if>
+          </div>
+        </sc-if>
+      </div>
+    </sc-for>
+  </div>
+
+  <!-- Article -->
+  <div style="max-width: 680px; margin: 0 auto; padding: var(--space-8) var(--space-4);" id="article-col">
+    <!-- Highlight color picker popover -->
+    <sc-if value="{{ showColorPicker }}" hint-placeholder-val="{{ false }}">
+      <div style="position: fixed; z-index: 200; background: var(--color-surface); box-shadow: var(--shadow-md); border-radius: var(--radius-md); padding: var(--space-2); display: flex; align-items: center; gap: var(--space-2); left: {{ pickerX }}px; top: {{ pickerY }}px; animation: fadeIn 0.15s ease;">
+        <sc-for list="{{ highlightColors }}" as="hc">
+          <button style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid {{ hc.borderColor }}; background: {{ hc.color }}; cursor: pointer; transition: transform 0.1s;" onClick="{{ hc.onClick }}"
+            style-hover="transform: scale(1.15);"></button>
+        </sc-for>
+        <div style="width: 1px; height: 20px; background: var(--color-divider);"></div>
+        <button class="btn btn-ghost" style="padding: 4px; font-size: 11px;" onClick="{{ onHighlightOnly }}">
+          <i class="ph-duotone ph-highlighter" style="font-size: 16px;"></i>
+        </button>
+        <button class="btn btn-ghost" style="padding: 4px; font-size: 11px;" onClick="{{ onHighlightAsk }}">
+          <i class="ph-duotone ph-chat-circle-text" style="font-size: 16px;"></i>
+        </button>
+        <button class="btn btn-ghost" style="padding: 4px; font-size: 11px; color: var(--color-neutral-500);" onClick="{{ dismissPicker }}">
+          <i class="ph-duotone ph-x" style="font-size: 14px;"></i>
+        </button>
+      </div>
+    </sc-if>
+
+    <!-- Article content rendered from renderVals -->
+    <div id="article-body" style="font-size: 16px; line-height: 1.7;">
+      <h6 style="color: var(--color-accent); margin-bottom: var(--space-1);">Essay</h6>
+      <h1 style="font-size: 38px; margin-bottom: var(--space-2);">The Gutenberg Parenthesis</h1>
+      <p style="font-size: 14px; color: var(--color-neutral-600); margin-bottom: var(--space-6);">On the era of print, and what comes after — a sample document for the reader</p>
+
+      <p>For five centuries, the printed book was the organizing technology of Western knowledge. It shaped how we structured arguments, distributed authority, and preserved memory. The book was not merely a container for thought but an engine of a particular kind of thinking — linear, authored, final.</p>
+
+      <p>Johannes Gutenberg's press, operational by 1440, did not just make books cheaper. It created the conditions for a new epistemology. When text became reproducible, it also became fixable: errors could be corrected across editions, and canonical versions could emerge. The variorum — the scholarly comparison of textual variants — was born not from curiosity but from the sudden possibility of stable reference.</p>
+
+      <p>The parenthesis metaphor, introduced by Thomas Pettitt and Lars Ole Sauerberg, suggests that the age of print was an interlude — a five-hundred-year parenthesis between two eras of more fluid, oral, and participatory culture. Before the press, knowledge was held in memory, in performance, in the living exchange of conversation. After the press — in our digital present — it may be returning to something like that state.</p>
+
+      <h3 style="margin-top: var(--space-6); margin-bottom: var(--space-3);">The Architecture of the Page</h3>
+
+      <p>The printed page imposed a geometry on thought. Margins were not merely practical — they became a site of scholarly annotation, a second text running alongside the first. The medieval gloss tradition, in which commentary surrounded and sometimes overwhelmed the source text, found new discipline in print: the margin became a defined space, bounded and subordinate.</p>
+
+      <p>This architecture persists in our digital tools. The "comment" sidebars of Google Docs and Microsoft Word are descendants of the printed margin, translated into interactive form. When you highlight a passage and attach a note, you are performing a gesture that Erasmus would have recognized — anchoring interpretation to a specific locus in the text.</p>
+
+      <p>But the digital margin is different in a crucial respect: it is potentially infinite. A printed margin has physical limits; a digital annotation thread can expand without bound, and — more significantly — it can be answered. The margin has become a conversation.</p>
+
+      <h3 style="margin-top: var(--space-6); margin-bottom: var(--space-3);">Reading as Dialogue</h3>
+
+      <p>The Socratic tradition understood reading as inherently dialogic. A text was a provocation, not a conclusion. The reader's task was not to absorb but to interrogate — to bring questions to the page and leave with different, better questions.</p>
+
+      <p>This understanding was partially eclipsed by the authority of print. The published book, with its title page and its author's name, carried an implicit claim to completeness. The reader was positioned as a receiver, not a participant. Marginalia — those private conversations with the text — were the exception that proved the rule: they existed precisely because the printed page did not invite them.</p>
+
+      <p>The emergence of large language models reopens the Socratic possibility at a new scale. An LLM is not an oracle — it is, at its best, a responsive interlocutor that can meet the reader inside the text. When a reader highlights a passage and asks "what does this mean?" or "how does this relate to what came before?", they are performing exactly the kind of active reading that the Socratic tradition valued — but now with a partner who can respond in real time.</p>
+
+      <h3 style="margin-top: var(--space-6); margin-bottom: var(--space-3);">The Future of the Margin</h3>
+
+      <p>We are building tools that would have been legible to Renaissance humanists, even as they surpass anything those scholars could have imagined. The annotated margin, the scholarly gloss, the dialogic encounter with a text — these are not new ideas. What is new is the possibility of making them fluid, responsive, and computationally informed.</p>
+
+      <p>The document reader that places an intelligent interlocutor in the margin is not a break with the tradition of reading. It is a recovery of something that the printed book, for all its gifts, temporarily set aside: the understanding that reading is not extraction but encounter, not consumption but conversation.</p>
+
+      <p>The parenthesis, perhaps, is closing. And what opens after it may look less like a library and more like a seminar — a space where every text is accompanied by the possibility of dialogue, and every margin is an invitation to think further.</p>
+    </div>
+  </div>
+
+  <!-- Right margin comments -->
+  <div style="padding: var(--space-4) var(--space-3); position: relative;" id="margin-right">
+    <sc-for list="{{ rightComments }}" as="c">
+      <div style="position: absolute; width: 210px; top: {{ c.top }}; animation: fadeIn 0.2s ease;" id="{{ c.id }}">
+        <!-- Collapsed header — always visible, clickable -->
+        <div style="display: flex; align-items: flex-start; gap: var(--space-1); cursor: pointer;" onClick="{{ c.toggleCollapse }}">
+          <div style="width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; background: {{ c.color }};"></div>
+          <span style="font-size: 11px; color: var(--color-neutral-600); font-style: italic; line-height: 1.3; flex: 1; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">{{ c.snippet }}</span>
+          <i class="ph-duotone {{ c.chevronIcon }}" style="font-size: 12px; color: var(--color-neutral-500); margin-top: 3px; flex-shrink: 0; transition: transform 0.15s;"></i>
+          <sc-if value="{{ c.hasMessages }}" hint-placeholder-val="{{ false }}">
+            <span style="font-size: 10px; color: var(--color-accent); font-weight: 600; margin-top: 2px; flex-shrink: 0;">{{ c.messageCount }}</span>
+          </sc-if>
+        </div>
+        <!-- Expanded body — scrollable -->
+        <sc-if value="{{ c.isExpanded }}" hint-placeholder-val="{{ false }}">
+          <div style="max-height: 280px; overflow-y: auto; margin-top: var(--space-1); scrollbar-width: thin; scrollbar-color: var(--color-neutral-300) transparent;">
+            <sc-for list="{{ c.messages }}" as="msg">
+              <div style="padding: var(--space-2); margin-bottom: 2px; border-radius: var(--radius-md); font-size: 12px; line-height: 1.45; background: {{ msg.bgColor }}; color: {{ msg.textColor }};">
+                <sc-if value="{{ msg.isUser }}" hint-placeholder-val="{{ false }}">
+                  <span style="font-weight: 600; font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-neutral-500); display: block; margin-bottom: 2px;">You</span>
+                </sc-if>
+                <sc-if value="{{ msg.isAssistant }}" hint-placeholder-val="{{ false }}">
+                  <span style="font-weight: 600; font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-accent-700); display: block; margin-bottom: 2px;">Assistant</span>
+                </sc-if>
+                <sc-if value="{{ msg.isLoading }}" hint-placeholder-val="{{ false }}">
+                  <span style="font-size: 11px; color: var(--color-accent); animation: pulse 1.2s ease infinite;">Thinking…</span>
+                </sc-if>
+                <sc-if value="{{ msg.isNotLoading }}" hint-placeholder-val="{{ true }}">
+                  <span>{{ msg.text }}</span>
+                </sc-if>
+              </div>
+            </sc-for>
+            <sc-if value="{{ c.showInput }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; gap: 4px; margin-top: 4px;">
+                <input class="input" style="font-size: 12px; min-height: 28px; padding: 4px 8px; flex: 1;"
+                  placeholder="Ask a follow-up…" value="{{ c.inputVal }}"
+                  onKeyDown="{{ c.onKeyDown }}" onInput="{{ c.onInput }}" />
+                <button class="btn btn-icon btn-primary" style="width: 28px; height: 28px; flex-shrink: 0;" onClick="{{ c.onSend }}">
+                  <i class="ph-duotone ph-arrow-right" style="font-size: 14px;"></i>
+                </button>
+              </div>
+            </sc-if>
+            <sc-if value="{{ c.hideInput }}" hint-placeholder-val="{{ true }}">
+              <button class="btn btn-ghost" style="font-size: 11px; padding: 2px 4px; margin-top: 2px;" onClick="{{ c.toggleInput }}">
+                <i class="ph-duotone ph-chat-dots" style="font-size: 13px;"></i> Reply
+              </button>
+            </sc-if>
+          </div>
+        </sc-if>
+      </div>
+    </sc-for>
+  </div>
+</div>
+
+<!-- SVG lines overlay -->
+<svg id="lines-overlay" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50;">
+  <sc-for list="{{ connectorLines }}" as="line">
+    <line x1="{{ line.x1 }}" y1="{{ line.y1 }}" x2="{{ line.x2 }}" y2="{{ line.y2 }}"
+      stroke="{{ line.color }}" stroke-width="1" stroke-opacity="0.35" stroke-dasharray="3,3"></line>
+  </sc-for>
+</svg>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+
+class Component extends DCLogic {
+  state = {
+    highlights: [], // {id, text, snippet, color, range: serialized, messages: [{role,content}], showInput: false, inputVal: ''}
+    showColorPicker: false,
+    pickerX: 0,
+    pickerY: 0,
+    selectedColor: '#0088b0',
+    pendingSelection: null,
+    connectorLines: [],
+    commentPositions: {} // id -> {top, side}
+  };
+
+  COLORS = [
+    { color: '#0088b0', label: 'Cyan' },
+    { color: '#d6006c', label: 'Magenta' },
+    { color: '#edbb00', label: 'Yellow' },
+    { color: '#605d5d', label: 'Neutral' }
+  ];
+
+  FULL_TEXT = '';
+
+  componentDidMount() {
+    // Capture article text
+    setTimeout(() => {
+      const body = document.getElementById('article-body');
+      if (body) this.FULL_TEXT = body.innerText;
+    }, 500);
+
+    document.addEventListener('mouseup', this._onMouseUp);
+    document.addEventListener('mousedown', this._onMouseDown);
+    window.addEventListener('scroll', this._updatePositions, true);
+    window.addEventListener('resize', this._updatePositions);
+    // Position comments after render
+    this._positionInterval = setInterval(this._updatePositions, 300);
+  }
+
+  componentWillUnmount() {
+    document.removeEventListener('mouseup', this._onMouseUp);
+    document.removeEventListener('mousedown', this._onMouseDown);
+    window.removeEventListener('scroll', this._updatePositions, true);
+    window.removeEventListener('resize', this._updatePositions);
+    clearInterval(this._positionInterval);
+  }
+
+  _onMouseDown = (e) => {
+    // Dismiss picker if clicking outside
+    if (this.state.showColorPicker) {
+      const picker = e.target.closest('[style*="z-index: 200"]');
+      if (!picker) {
+        this.setState({ showColorPicker: false, pendingSelection: null });
+      }
+    }
+  };
+
+  _onMouseUp = (e) => {
+    if (this.state.showColorPicker) return;
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
+    const articleBody = document.getElementById('article-body');
+    if (!articleBody) return;
+    // Check selection is within article
+    const range = sel.getRangeAt(0);
+    if (!articleBody.contains(range.commonAncestorContainer)) return;
+    const text = sel.toString().trim();
+    if (text.length < 3) return;
+    const rect = range.getBoundingClientRect();
+    this.setState({
+      showColorPicker: true,
+      pickerX: Math.min(rect.left + rect.width / 2 - 100, window.innerWidth - 260),
+      pickerY: rect.top - 50,
+      pendingSelection: { text, range: this._serializeRange(range), rect: { top: rect.top, left: rect.left, right: rect.right, bottom: rect.bottom } }
+    });
+  };
+
+  _serializeRange(range) {
+    const articleBody = document.getElementById('article-body');
+    if (!articleBody) return null;
+    // Store enough to re-find the highlight
+    return {
+      text: range.toString(),
+      startOffset: this._getTextOffset(articleBody, range.startContainer, range.startOffset),
+      endOffset: this._getTextOffset(articleBody, range.endContainer, range.endOffset)
+    };
+  }
+
+  _getTextOffset(root, node, offset) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let total = 0;
+    while (walker.nextNode()) {
+      if (walker.currentNode === node) return total + offset;
+      total += walker.currentNode.length;
+    }
+    return total + offset;
+  }
+
+  _applyHighlight(id, color, rangeData) {
+    const articleBody = document.getElementById('article-body');
+    if (!articleBody) return;
+    // Find text nodes and wrap
+    const walker = document.createTreeWalker(articleBody, NodeFilter.SHOW_TEXT);
+    let total = 0;
+    const nodes = [];
+    while (walker.nextNode()) {
+      const n = walker.currentNode;
+      const start = total;
+      const end = total + n.length;
+      if (end > rangeData.startOffset && start < rangeData.endOffset) {
+        nodes.push({ node: n, start, end });
+      }
+      total += n.length;
+    }
+    nodes.forEach(({ node, start, end }) => {
+      const highlightStart = Math.max(rangeData.startOffset - start, 0);
+      const highlightEnd = Math.min(rangeData.endOffset - start, node.length);
+      if (highlightStart >= highlightEnd) return;
+      const range = document.createRange();
+      range.setStart(node, highlightStart);
+      range.setEnd(node, highlightEnd);
+      const mark = document.createElement('mark');
+      mark.dataset.highlightId = id;
+      mark.style.background = color + '33';
+      mark.style.borderBottom = '2px solid ' + color;
+      mark.style.padding = '1px 0';
+      mark.style.cursor = 'pointer';
+      mark.style.borderRadius = '1px';
+      mark.addEventListener('click', () => this._focusComment(id));
+      range.surroundContents(mark);
+    });
+    window.getSelection()?.removeAllRanges();
+  }
+
+  _focusComment = (highlightId) => {
+    // Expand the clicked highlight's comment thread and collapse others
+    this.setState(s => ({
+      highlights: s.highlights.map(h => ({
+        ...h,
+        collapsed: h.id === highlightId ? false : h.collapsed
+      }))
+    }), () => {
+      setTimeout(() => {
+        this._updatePositions();
+        setTimeout(() => {
+          const el = document.getElementById(highlightId);
+          if (el) {
+            el.style.transition = 'outline 0.2s';
+            el.style.outline = '2px solid var(--color-accent)';
+            el.style.outlineOffset = '4px';
+            el.style.borderRadius = '2px';
+            setTimeout(() => { el.style.outline = 'none'; }, 1200);
+          }
+        }, 100);
+      }, 50);
+    });
+  };
+
+  _reapplyAllHighlights() {
+    // Remove all existing marks
+    const articleBody = document.getElementById('article-body');
+    if (!articleBody) return;
+    articleBody.querySelectorAll('mark[data-highlight-id]').forEach(m => {
+      const parent = m.parentNode;
+      while (m.firstChild) parent.insertBefore(m.firstChild, m);
+      parent.removeChild(m);
+      parent.normalize();
+    });
+    // Re-apply
+    this.state.highlights.forEach(h => {
+      this._applyHighlight(h.id, h.color, h.range);
+    });
+  }
+
+  _createHighlight(color, askQuestion) {
+    const { pendingSelection } = this.state;
+    if (!pendingSelection) return;
+    const id = 'hl-' + Date.now();
+    const snippet = pendingSelection.text.length > 80
+      ? pendingSelection.text.slice(0, 77) + '…'
+      : pendingSelection.text;
+    const highlight = {
+      id,
+      text: pendingSelection.text,
+      snippet,
+      color,
+      range: pendingSelection.range,
+      messages: [],
+      showInput: askQuestion,
+      inputVal: '',
+      collapsed: false
+    };
+    this.setState(s => ({
+      highlights: [...s.highlights, highlight],
+      showColorPicker: false,
+      pendingSelection: null,
+      selectedColor: color
+    }), () => {
+      this._applyHighlight(id, color, pendingSelection.range);
+      this._updatePositions();
+    });
+  }
+
+  _askLLM = async (highlightId, question) => {
+    const highlight = this.state.highlights.find(h => h.id === highlightId);
+    if (!highlight) return;
+    // Add user message and loading
+    this.setState(s => ({
+      highlights: s.highlights.map(h => h.id === highlightId ? {
+        ...h,
+        messages: [...h.messages, { role: 'user', content: question }, { role: 'loading', content: '' }],
+        showInput: false,
+        inputVal: ''
+      } : h)
+    }));
+
+    try {
+      const systemPrompt = `You are a subject-matter expert helping a reader understand a document. Always cite specific phrases from the document when relevant. Be concise — 2-4 sentences. The full document text follows:\n\n${this.FULL_TEXT}`;
+      const messages = [];
+      const h = this.state.highlights.find(x => x.id === highlightId);
+      // Build conversation history
+      h.messages.filter(m => m.role !== 'loading').forEach(m => {
+        messages.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content });
+      });
+      // The last user message is already in there
+      // Add context about the highlighted text
+      if (messages.length === 1) {
+        messages[0].content = `The reader highlighted this passage: "${highlight.text}"\n\nTheir question: ${question}`;
+      }
+
+      const reply = await window.claude.complete({
+        system: systemPrompt,
+        messages,
+        max_tokens: 512
+      });
+
+      this.setState(s => ({
+        highlights: s.highlights.map(h => h.id === highlightId ? {
+          ...h,
+          messages: h.messages.filter(m => m.role !== 'loading').concat([{ role: 'assistant', content: reply }])
+        } : h)
+      }));
+    } catch (err) {
+      this.setState(s => ({
+        highlights: s.highlights.map(h => h.id === highlightId ? {
+          ...h,
+          messages: h.messages.filter(m => m.role !== 'loading').concat([{ role: 'assistant', content: 'Sorry, I couldn\'t process that. Please try again.' }])
+        } : h)
+      }));
+    }
+    setTimeout(this._updatePositions, 100);
+  };
+
+  _determineSide(highlight) {
+    // Determine which margin has more room based on highlight position in article
+    const marks = document.querySelectorAll(`mark[data-highlight-id="${highlight.id}"]`);
+    if (!marks.length) return 'right';
+    const rect = marks[0].getBoundingClientRect();
+    const articleCol = document.getElementById('article-col');
+    if (!articleCol) return 'right';
+    const articleRect = articleCol.getBoundingClientRect();
+    const articleCenter = articleRect.left + articleRect.width / 2;
+    // If highlight is in the left half, put comment on left; else right
+    // But also check how many comments are already on each side
+    const leftCount = this.state.highlights.filter(h => (this.state.commentPositions[h.id]?.side || 'right') === 'left').length;
+    const rightCount = this.state.highlights.filter(h => (this.state.commentPositions[h.id]?.side || 'right') === 'right').length;
+    if (leftCount < rightCount) return 'left';
+    if (rightCount < leftCount) return 'right';
+    return rect.left < articleCenter ? 'left' : 'right';
+  }
+
+  _updatePositions = () => {
+    const positions = {};
+    const leftTops = [];
+    const rightTops = [];
+    const GAP = 12; // vertical padding between stacked comments
+    const scrollTop = window.scrollY || document.documentElement.scrollTop;
+
+    // Sort highlights by their position in the document so stacking is deterministic
+    const sorted = [...this.state.highlights].sort((a, b) => {
+      const aMarks = document.querySelectorAll(`mark[data-highlight-id="${a.id}"]`);
+      const bMarks = document.querySelectorAll(`mark[data-highlight-id="${b.id}"]`);
+      const aTop = aMarks.length ? aMarks[0].getBoundingClientRect().top : 0;
+      const bTop = bMarks.length ? bMarks[0].getBoundingClientRect().top : 0;
+      return aTop - bTop;
+    });
+
+    sorted.forEach(h => {
+      const marks = document.querySelectorAll(`mark[data-highlight-id="${h.id}"]`);
+      if (!marks.length) return;
+      const rect = marks[0].getBoundingClientRect();
+      let side = this.state.commentPositions[h.id]?.side;
+      if (!side) side = this._determineSide(h);
+
+      // Top relative to the margin container (the absolute-positioning context)
+      const marginEl = document.getElementById(side === 'left' ? 'margin-left' : 'margin-right');
+      const marginTop = marginEl ? marginEl.getBoundingClientRect().top + scrollTop : 0;
+      let desiredTop = rect.top + scrollTop - marginTop;
+      const commentEl = document.getElementById(h.id);
+      const commentHeight = commentEl ? commentEl.getBoundingClientRect().height : 40;
+      const bucket = side === 'left' ? leftTops : rightTops;
+      for (const existing of bucket) {
+        if (desiredTop < existing.bottom + GAP) {
+          desiredTop = existing.bottom + GAP;
+        }
+      }
+      bucket.push({ top: desiredTop, bottom: desiredTop + commentHeight });
+      positions[h.id] = { top: desiredTop, side };
+    });
+
+    this.setState({ commentPositions: positions }, () => {
+      // Second pass: measure the actually-positioned cards so lines land on them
+      const lines = [];
+      this.state.highlights.forEach(h => {
+        const marks = document.querySelectorAll(`mark[data-highlight-id="${h.id}"]`);
+        const el = document.getElementById(h.id);
+        if (!marks.length || !el) return;
+        const side = this.state.commentPositions[h.id]?.side || 'right';
+        const rect = marks[0].getBoundingClientRect();
+        const cRect = el.getBoundingClientRect();
+        const y1 = rect.top + rect.height / 2;
+        const y2 = cRect.top + 8; // center of the color dot row
+        if (side === 'right') {
+          lines.push({ x1: rect.right + 2, y1, x2: cRect.left, y2, color: h.color });
+        } else {
+          lines.push({ x1: rect.left - 2, y1, x2: cRect.right, y2, color: h.color });
+        }
+      });
+      this.setState({ connectorLines: lines });
+    });
+  };
+
+  _exportNotes = () => {
+    const { highlights } = this.state;
+    if (!highlights.length) {
+      alert('No highlights to export.');
+      return;
+    }
+    let md = '# Document Highlights & Notes\n\n';
+    highlights.forEach((h, i) => {
+      md += `## Highlight ${i + 1}\n`;
+      md += `> ${h.text}\n\n`;
+      if (h.messages.length) {
+        h.messages.filter(m => m.role !== 'loading').forEach(m => {
+          md += `**${m.role === 'user' ? 'You' : 'Assistant'}:** ${m.content}\n\n`;
+        });
+      }
+      md += '---\n\n';
+    });
+    const blob = new Blob([md], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'highlights-export.md';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  renderVals() {
+    const { highlights, showColorPicker, pickerX, pickerY, selectedColor, commentPositions, connectorLines } = this.state;
+
+    const highlightColors = this.COLORS.map(c => ({
+      color: c.color,
+      borderColor: c.color === selectedColor ? c.color : 'transparent',
+      onClick: () => this.setState({ selectedColor: c.color })
+    }));
+
+    const buildCommentData = (h) => {
+      const nonLoadingMessages = h.messages.filter(m => m.role !== 'loading');
+      return {
+        id: h.id,
+        top: (commentPositions[h.id]?.top || 0) + 'px',
+        color: h.color,
+        snippet: h.snippet,
+        isExpanded: !h.collapsed,
+        chevronIcon: h.collapsed ? 'ph-caret-right' : 'ph-caret-down',
+        hasMessages: nonLoadingMessages.length > 0,
+        messageCount: nonLoadingMessages.length,
+        messages: h.messages.map(m => ({
+          text: m.content,
+          isUser: m.role === 'user',
+          isAssistant: m.role === 'assistant',
+          isLoading: m.role === 'loading',
+          isNotLoading: m.role !== 'loading',
+          bgColor: m.role === 'user' ? 'var(--color-neutral-100)' : 'var(--color-accent-100)',
+          textColor: 'var(--color-text)'
+        })),
+        showInput: h.showInput && !h.collapsed,
+        hideInput: !h.showInput && !h.collapsed,
+        inputVal: h.inputVal,
+        toggleCollapse: () => {
+          this.setState(s => ({
+            highlights: s.highlights.map(x => x.id === h.id ? { ...x, collapsed: !x.collapsed } : x)
+          }), () => setTimeout(this._updatePositions, 50));
+        },
+        onInput: (e) => {
+          this.setState(s => ({
+            highlights: s.highlights.map(x => x.id === h.id ? { ...x, inputVal: e.target.value } : x)
+          }));
+        },
+        onKeyDown: (e) => {
+          if (e.key === 'Enter' && h.inputVal.trim()) {
+            this._askLLM(h.id, h.inputVal.trim());
+          }
+        },
+        onSend: () => {
+          if (h.inputVal.trim()) {
+            this._askLLM(h.id, h.inputVal.trim());
+          }
+        },
+        toggleInput: () => {
+          this.setState(s => ({
+            highlights: s.highlights.map(x => x.id === h.id ? { ...x, showInput: true } : x)
+          }));
+        }
+      };
+    };
+
+    const leftComments = highlights
+      .filter(h => (commentPositions[h.id]?.side || 'right') === 'left')
+      .map(buildCommentData);
+
+    const rightComments = highlights
+      .filter(h => (commentPositions[h.id]?.side || 'right') === 'right')
+      .map(buildCommentData);
+
+    return {
+      highlightCount: highlights.length,
+      showColorPicker,
+      pickerX,
+      pickerY,
+      highlightColors,
+      leftComments,
+      rightComments,
+      connectorLines,
+      onHighlightOnly: () => this._createHighlight(selectedColor, false),
+      onHighlightAsk: () => this._createHighlight(selectedColor, true),
+      dismissPicker: () => this.setState({ showColorPicker: false, pendingSelection: null }),
+      exportNotes: this._exportNotes
+    };
+  }
+}
+
+</script>
+</body>
+</html>
