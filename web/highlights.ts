@@ -37,7 +37,6 @@ export function initHighlights(
       div.style.width = `${r.w * scale}px`;
       div.style.height = `${r.h * scale}px`;
       div.style.background = hl.color + "33";
-      div.style.borderBottom = `2px solid ${hl.color}`;
       div.style.position = "absolute";
       div.style.cursor = "pointer";
       div.addEventListener("click", () => onChange?.());

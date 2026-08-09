@@ -95,12 +95,12 @@ export function initPicker(
 
   const onMouseDown = (e: MouseEvent) => {
     if (pickerEl && !pickerEl.contains(e.target as Node)) {
-      dismissPicker();
+      cancelPicker();
     }
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && pickerEl) dismissPicker();
+    if (e.key === "Escape" && pickerEl) cancelPicker();
   };
 
   document.addEventListener("mouseup", onMouseUp);
@@ -111,7 +111,7 @@ export function initPicker(
     document.removeEventListener("mouseup", onMouseUp);
     document.removeEventListener("mousedown", onMouseDown);
     document.removeEventListener("keydown", onKeyDown);
-    dismissPicker();
+    cancelPicker();
   };
 }
 
@@ -149,12 +149,12 @@ function showPicker(selRect: DOMRect): void {
     const btn = document.createElement("button");
     btn.className = "picker-color";
     btn.style.background = color;
-    if (color === selectedColor) btn.style.borderColor = color;
+    btn.title = `Highlight ${color}`;
     btn.addEventListener("click", () => {
+      if (!pendingSelection) throw new Error("picker shown without pending selection");
       selectedColor = color;
-      el.querySelectorAll<HTMLElement>(".picker-color").forEach((b) => {
-        b.style.borderColor = b.style.background === color ? color : "transparent";
-      });
+      callbacks!.onHighlightOnly(color, pendingSelection);
+      cancelPicker();
     });
     el.append(btn);
   }
@@ -163,33 +163,23 @@ function showPicker(selRect: DOMRect): void {
   sep.className = "picker-sep";
   el.append(sep);
 
-  const hlBtn = document.createElement("button");
-  hlBtn.className = "picker-action";
-  hlBtn.textContent = "✓";
-  hlBtn.title = "Highlight only";
-  hlBtn.addEventListener("click", () => {
-    if (!pendingSelection) return;
-    callbacks!.onHighlightOnly(selectedColor, pendingSelection);
-    dismissPicker();
-  });
-
   const askBtn = document.createElement("button");
   askBtn.className = "picker-action";
   askBtn.textContent = "💬";
   askBtn.title = "Highlight & ask";
   askBtn.addEventListener("click", () => {
-    if (!pendingSelection) return;
+    if (!pendingSelection) throw new Error("picker shown without pending selection");
     callbacks!.onHighlightAsk(selectedColor, pendingSelection);
-    dismissPicker();
+    cancelPicker();
   });
 
   const closeBtn = document.createElement("button");
   closeBtn.className = "picker-action picker-close";
   closeBtn.textContent = "✕";
   closeBtn.title = "Dismiss";
-  closeBtn.addEventListener("click", dismissPicker);
+  closeBtn.addEventListener("click", cancelPicker);
 
-  el.append(hlBtn, askBtn, closeBtn);
+  el.append(askBtn, closeBtn);
   document.body.append(el);
   pickerEl = el;
 }
@@ -197,5 +187,9 @@ function showPicker(selRect: DOMRect): void {
 function dismissPicker(): void {
   pickerEl?.remove();
   pickerEl = null;
+}
+
+function cancelPicker(): void {
+  dismissPicker();
   pendingSelection = null;
 }
