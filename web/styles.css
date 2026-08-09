@@ -169,9 +169,11 @@ body {
 
 .reader-layout {
   display: grid;
-  grid-template-columns: 240px minmax(0, 820px) 240px;
+  grid-template-columns: minmax(240px, 1fr) max-content minmax(240px, 1fr);
   justify-content: center;
   position: relative;
+  width: fit-content;
+  min-width: 100%;
 }
 
 .margin-col {
@@ -184,8 +186,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  min-width: 0;
-  overflow-x: auto;
+  min-width: min(820px, calc(100vw - 496px));
 }
 
 /* ---------------------------------------------------------------- pages */
