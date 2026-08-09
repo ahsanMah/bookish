@@ -141,6 +141,7 @@ export function initMargins(
             state.showInput = false;
             state.inputVal = "";
             rebuildCard(hl);
+            scheduleUpdate();
           }
         });
         const sendBtn = document.createElement("button");
@@ -161,6 +162,7 @@ export function initMargins(
         replyBtn.addEventListener("click", () => {
           state.showInput = true;
           rebuildCard(hl);
+          scheduleUpdate();
         });
         body.append(replyBtn);
       }
