@@ -7,8 +7,11 @@ import { initPicker } from "./picker.ts";
 export interface HighlightsController {
   readonly highlights: Highlight[];
   onHighlightsChange: (() => void) | null;
+  onHighlightClick: ((hlId: string) => void) | null;
+  onHighlightAsk: ((hlId: string) => void) | null;
   renderPage(pageNum: number): void;
   rescale(): void;
+  removeHighlight(hlId: string): void;
   destroy(): void;
 }
 
@@ -20,6 +23,8 @@ export function initHighlights(
 ): HighlightsController {
   const highlights: Highlight[] = [...existing];
   let onChange: (() => void) | null = null;
+  let onClickHL: ((hlId: string) => void) | null = null;
+  let onAskHL: ((hlId: string) => void) | null = null;
 
   function renderHighlightRects(hl: Highlight): void {
     const pageEl = pageEls[hl.page - 1];
@@ -39,7 +44,7 @@ export function initHighlights(
       div.style.background = hl.color + "33";
       div.style.position = "absolute";
       div.style.cursor = "pointer";
-      div.addEventListener("click", () => onChange?.());
+      div.addEventListener("click", () => onClickHL?.(hl.id));
       layer.append(div);
     }
   }
@@ -106,7 +111,7 @@ export function initHighlights(
       renderHighlightRects(hl);
       onChange?.();
       if (ask) {
-        showToast("LLM not wired yet — coming in step 5");
+        onAskHL?.(hl.id);
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
@@ -123,11 +128,30 @@ export function initHighlights(
     get onHighlightsChange() {
       return onChange;
     },
+    set onHighlightClick(fn: ((hlId: string) => void) | null) {
+      onClickHL = fn;
+    },
+    get onHighlightClick() {
+      return onClickHL;
+    },
+    set onHighlightAsk(fn: ((hlId: string) => void) | null) {
+      onAskHL = fn;
+    },
+    get onHighlightAsk() {
+      return onAskHL;
+    },
     renderPage(pageNum: number) {
       renderPageHighlights(pageNum);
     },
     rescale() {
       rescaleAllRects();
+    },
+    removeHighlight(hlId: string) {
+      const idx = highlights.findIndex((h) => h.id === hlId);
+      if (idx === -1) return;
+      highlights.splice(idx, 1);
+      clearHighlightRects(hlId);
+      onChange?.();
     },
     destroy() {
       destroyPicker();

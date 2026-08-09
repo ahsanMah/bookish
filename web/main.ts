@@ -1,5 +1,7 @@
 import { getDocState, listDocs, uploadDoc } from "./api.ts";
+import { exportNotes } from "./export.ts";
 import { initHighlights, type HighlightsController } from "./highlights.ts";
+import { initMargins, type MarginsController } from "./margins.ts";
 import { createViewer, type Viewer } from "./viewer.ts";
 
 const app = document.getElementById("app");
@@ -18,6 +20,7 @@ window.addEventListener("unhandledrejection", (e) => {
 
 let activeViewer: Viewer | null = null;
 let activeHighlights: HighlightsController | null = null;
+let activeMargins: MarginsController | null = null;
 
 // ---------------------------------------------------------------- toast
 
@@ -32,6 +35,8 @@ export function showToast(message: string): void {
 // ---------------------------------------------------------------- routing
 
 function route(): void {
+  activeMargins?.destroy();
+  activeMargins = null;
   activeHighlights?.destroy();
   activeHighlights = null;
   activeViewer?.destroy();
@@ -155,8 +160,7 @@ async function renderReader(docId: string): Promise<void> {
   zoomLevel.className = "zoom-level";
   const zoomIn = navButton("+", "Zoom in");
 
-  const exportBtn = navButton("Export", "Export notes (coming in step 4)");
-  exportBtn.disabled = true;
+  const exportBtn = navButton("Export", "Export highlights as Markdown");
 
   nav.append(back, docTitle, spacer, hlCount, zoomOut, zoomLevel, zoomIn, exportBtn);
 
@@ -181,20 +185,59 @@ async function renderReader(docId: string): Promise<void> {
 
   const hlCtrl = initHighlights(docId, state.highlights, viewer.pageEls, () => viewer.scale);
   activeHighlights = hlCtrl;
-  hlCtrl.onHighlightsChange = () => {
+
+  const marginsCtrl = initMargins(
+    marginLeft,
+    marginRight,
+    pagesCol,
+    () => hlCtrl.highlights,
+    () => viewer.scale,
+    (hlId: string) => {
+      hlCtrl.removeHighlight(hlId);
+      updateCounts();
+    },
+  );
+  activeMargins = marginsCtrl;
+
+  function updateCounts(): void {
     hlCount.textContent = `${hlCtrl.highlights.length} highlights`;
+  }
+
+  hlCtrl.onHighlightsChange = () => {
+    updateCounts();
+    marginsCtrl.update();
   };
+  hlCtrl.onHighlightClick = (hlId: string) => {
+    marginsCtrl.focusCard(hlId);
+  };
+  hlCtrl.onHighlightAsk = (hlId: string) => {
+    marginsCtrl.openCardInput(hlId);
+  };
+
   viewer.onPageRendered = (pageNum: number) => {
     hlCtrl.renderPage(pageNum);
+    marginsCtrl.update();
   };
 
   const updateZoomLabel = (s: number): void => {
     zoomLevel.textContent = `${Math.round(s * 100)}%`;
   };
   updateZoomLabel(viewer.scale);
-  viewer.onScaleChange = updateZoomLabel;
+  viewer.onScaleChange = (s: number) => {
+    updateZoomLabel(s);
+    hlCtrl.rescale();
+    marginsCtrl.update();
+  };
   zoomIn.addEventListener("click", () => viewer.zoomIn());
   zoomOut.addEventListener("click", () => viewer.zoomOut());
+
+  exportBtn.addEventListener("click", () => {
+    exportNotes(
+      hlCtrl.highlights,
+      (_hlId: string) => [],
+      state.doc.filename,
+    );
+  });
 }
 
 function navButton(label: string, title: string): HTMLButtonElement {
