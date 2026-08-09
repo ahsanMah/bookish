@@ -153,7 +153,7 @@ export function initMargins(
         });
         row.append(input, sendBtn);
         body.append(row);
-        requestAnimationFrame(() => input.focus());
+        requestAnimationFrame(() => input.focus({ preventScroll: true }));
       } else {
         const replyBtn = document.createElement("button");
         replyBtn.className = "card-reply-btn";
