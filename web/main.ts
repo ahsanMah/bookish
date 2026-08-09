@@ -1,4 +1,5 @@
 import { getDocState, listDocs, uploadDoc } from "./api.ts";
+import { initHighlights, type HighlightsController } from "./highlights.ts";
 import { createViewer, type Viewer } from "./viewer.ts";
 
 const app = document.getElementById("app");
@@ -16,6 +17,7 @@ window.addEventListener("unhandledrejection", (e) => {
 });
 
 let activeViewer: Viewer | null = null;
+let activeHighlights: HighlightsController | null = null;
 
 // ---------------------------------------------------------------- toast
 
@@ -30,6 +32,8 @@ export function showToast(message: string): void {
 // ---------------------------------------------------------------- routing
 
 function route(): void {
+  activeHighlights?.destroy();
+  activeHighlights = null;
   activeViewer?.destroy();
   activeViewer = null;
   const match = /^#\/doc\/([a-f0-9]+)$/.exec(location.hash);
@@ -174,6 +178,15 @@ async function renderReader(docId: string): Promise<void> {
   const viewer = await createViewer(pagesCol, docId);
   activeViewer = viewer;
   document.title = `${state.doc.filename} — bookish`;
+
+  const hlCtrl = initHighlights(docId, state.highlights, viewer.pageEls, () => viewer.scale);
+  activeHighlights = hlCtrl;
+  hlCtrl.onHighlightsChange = () => {
+    hlCount.textContent = `${hlCtrl.highlights.length} highlights`;
+  };
+  viewer.onPageRendered = (pageNum: number) => {
+    hlCtrl.renderPage(pageNum);
+  };
 
   const updateZoomLabel = (s: number): void => {
     zoomLevel.textContent = `${Math.round(s * 100)}%`;

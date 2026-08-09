@@ -110,6 +110,26 @@ export function listHighlights(docId: string): HighlightRow[] {
     .all({ docId });
 }
 
+export function getHighlight(id: string): HighlightRow | null {
+  return db
+    .query<HighlightRow, { id: string }>(`SELECT * FROM highlights WHERE id = $id`)
+    .get({ id });
+}
+
+export function insertHighlight(h: HighlightRow): void {
+  db.query(
+    `INSERT INTO highlights (id, doc_id, page, start_offset, end_offset, text, color, rects, created_at)
+     VALUES ($id, $doc_id, $page, $start_offset, $end_offset, $text, $color, $rects, $created_at)`,
+  ).run({ ...h });
+}
+
+export function deleteHighlight(id: string): void {
+  db.transaction(() => {
+    db.query(`DELETE FROM threads WHERE highlight_id = $id`).run({ id });
+    db.query(`DELETE FROM highlights WHERE id = $id`).run({ id });
+  })();
+}
+
 export function getThreadForHighlight(highlightId: string): ThreadRow | null {
   return db
     .query<ThreadRow, { highlightId: string }>(

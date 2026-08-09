@@ -32,6 +32,7 @@ export interface Viewer {
   zoomIn(): void;
   zoomOut(): void;
   onScaleChange: ((scale: number) => void) | null;
+  onPageRendered: ((pageNum: number) => void) | null;
   destroy(): void;
 }
 
@@ -120,6 +121,7 @@ export async function createViewer(container: HTMLElement, docId: string): Promi
     }
     p.rendered = true;
     enableSelectionFix(textLayerDiv);
+    onPageRendered?.(p.pageNum);
     if (renderScale !== scale) {
       // Zoom changed while rendering — redo at the current scale.
       clearPage(p);
@@ -153,6 +155,7 @@ export async function createViewer(container: HTMLElement, docId: string): Promi
   for (const p of pages) observer.observe(p.el);
 
   let onScaleChange: ((s: number) => void) | null = null;
+  let onPageRendered: ((pageNum: number) => void) | null = null;
 
   function setScale(next: number): void {
     const clamped = clamp(next, MIN_SCALE, MAX_SCALE);
@@ -203,6 +206,12 @@ export async function createViewer(container: HTMLElement, docId: string): Promi
     },
     get onScaleChange() {
       return onScaleChange;
+    },
+    set onPageRendered(fn: ((pageNum: number) => void) | null) {
+      onPageRendered = fn;
+    },
+    get onPageRendered() {
+      return onPageRendered;
     },
     destroy() {
       window.removeEventListener("keydown", onKeyDown);

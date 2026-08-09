@@ -63,3 +63,25 @@ export function getDocState(id: string): Promise<DocState> {
 export function docPdfUrl(id: string): string {
   return `${BASE}/api/docs/${id}/pdf`;
 }
+
+export function createHighlight(
+  docId: string,
+  data: {
+    page: number;
+    start_offset: number;
+    end_offset: number;
+    text: string;
+    color: string;
+    rects: Array<{ x: number; y: number; w: number; h: number }>;
+  },
+): Promise<Highlight> {
+  return request(`/api/docs/${docId}/highlights`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+}
+
+export function deleteHighlight(docId: string, highlightId: string): Promise<{ ok: boolean }> {
+  return request(`/api/docs/${docId}/highlights/${highlightId}`, { method: "DELETE" });
+}

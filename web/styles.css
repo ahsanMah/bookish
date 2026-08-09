@@ -224,6 +224,74 @@ body {
   background: rgba(0, 136, 176, 0.28);
 }
 
+/* ---------------------------------------------------------------- highlight picker */
+
+.highlight-picker {
+  position: fixed;
+  z-index: 200;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  border-radius: 8px;
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  animation: fadeIn 0.15s ease;
+}
+
+.picker-color {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.1s;
+}
+
+.picker-color:hover {
+  transform: scale(1.15);
+}
+
+.picker-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--divider);
+}
+
+.picker-action {
+  font: inherit;
+  font-size: 14px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: var(--text);
+  line-height: 1;
+}
+
+.picker-action:hover {
+  background: var(--bg);
+}
+
+.picker-close {
+  color: var(--neutral-500);
+  font-size: 12px;
+}
+
+/* ---------------------------------------------------------------- highlight rects */
+
+.hl-rect {
+  pointer-events: auto;
+  border-radius: 1px;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* ---------------------------------------------------------------- toast */
 
 .toast {
