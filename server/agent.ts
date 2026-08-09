@@ -170,7 +170,7 @@ export async function createThreadSession(
     thinkingLevel: "off",
     modelRuntime: runtime,
     resourceLoader,
-    sessionManager: SessionManager.create(SESSIONS_DIR),
+    sessionManager: SessionManager.create(SESSIONS_DIR, SESSIONS_DIR),
     settingsManager,
   };
 
