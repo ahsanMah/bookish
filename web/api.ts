@@ -1,0 +1,65 @@
+/**
+ * ALL network I/O goes through this module (keeps the app desktop-bundleable:
+ * a Tauri/Electron shell only has to change BASE and connectWS).
+ */
+
+const BASE = "";
+
+export interface Doc {
+  id: string;
+  filename: string;
+  page_count: number;
+  char_count: number;
+  created_at: number;
+}
+
+export interface HighlightThread {
+  id: string;
+  highlight_id: string;
+  session_file: string;
+}
+
+export interface Highlight {
+  id: string;
+  doc_id: string;
+  page: number;
+  start_offset: number;
+  end_offset: number;
+  text: string;
+  color: string;
+  rects: Array<{ x: number; y: number; w: number; h: number }>;
+  created_at: number;
+  thread: HighlightThread | null;
+}
+
+export interface DocState {
+  doc: Doc;
+  highlights: Highlight[];
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(BASE + path, init);
+  const body = await res.json();
+  if (!res.ok) {
+    throw new Error((body as { error?: string }).error ?? `request failed: ${res.status}`);
+  }
+  return body as T;
+}
+
+export function listDocs(): Promise<Doc[]> {
+  return request("/api/docs");
+}
+
+export function uploadDoc(file: File): Promise<{ doc: Doc; existed: boolean }> {
+  const form = new FormData();
+  form.append("file", file);
+  return request("/api/docs", { method: "POST", body: form });
+}
+
+export function getDocState(id: string): Promise<DocState> {
+  return request(`/api/docs/${id}/state`);
+}
+
+export function docPdfUrl(id: string): string {
+  return `${BASE}/api/docs/${id}/pdf`;
+}

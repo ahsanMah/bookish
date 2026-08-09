@@ -1,6 +1,11 @@
 {
   "name": "bookish",
   "private": true,
+  "scripts": {
+    "build:web": "bun run scripts/build-web.ts",
+    "watch:web": "bun run scripts/build-web.ts --watch",
+    "start": "bun run server/main.ts"
+  },
   "devDependencies": {
     "@types/bun": "latest"
   },
