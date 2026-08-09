@@ -183,9 +183,9 @@ body {
   padding: 24px 0 64px;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 20px;
   min-width: 0;
+  overflow-x: auto;
 }
 
 /* ---------------------------------------------------------------- pages */
@@ -195,6 +195,7 @@ body {
   background: var(--surface);
   box-shadow: var(--shadow);
   overflow: hidden;
+  margin: 0 auto;
   /* pdfjs text layer sizing contract */
   --user-unit: 1;
   --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));

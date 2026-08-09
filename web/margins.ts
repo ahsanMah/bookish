@@ -271,14 +271,12 @@ export function initMargins(
       }
     }
 
-    // Place cards in their columns (remove then re-append in sorted order)
-    leftCol.replaceChildren();
-    rightCol.replaceChildren();
-    for (const hl of sorted) {
-      const card = cardEls.get(hl.id)!;
-      const side = cardSides.get(hl.id)!;
-      (side === "left" ? leftCol : rightCol).append(card);
-    }
+    // Place cards in their columns, preserving DOM position when unchanged
+    // to avoid blurring focused inputs.
+    const leftSorted = sorted.filter((hl) => cardSides.get(hl.id) === "left");
+    const rightSorted = sorted.filter((hl) => cardSides.get(hl.id) === "right");
+    reconcileChildren(leftCol, leftSorted.map((hl) => cardEls.get(hl.id)!));
+    reconcileChildren(rightCol, rightSorted.map((hl) => cardEls.get(hl.id)!));
 
     // Position cards: each wants to align with its highlight but is pushed
     // down to avoid overlapping the previous card.
@@ -399,4 +397,23 @@ export function initMargins(
       scheduleUpdate();
     },
   };
+}
+
+function reconcileChildren(parent: HTMLElement, desired: HTMLElement[]): void {
+  const desiredSet = new Set(desired);
+  // Remove children not in the desired list
+  for (const child of [...parent.children]) {
+    if (!desiredSet.has(child as HTMLElement)) {
+      child.remove();
+    }
+  }
+  // Append/reorder to match desired order, skipping nodes already in position
+  let cursor = parent.firstElementChild;
+  for (const el of desired) {
+    if (el === cursor) {
+      cursor = cursor.nextElementSibling;
+    } else {
+      parent.insertBefore(el, cursor);
+    }
+  }
 }
