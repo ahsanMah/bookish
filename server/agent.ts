@@ -160,15 +160,18 @@ export async function createThreadSession(
     reload: async () => {},
   };
 
+  const settingsManager = SettingsManager.create(DATA_DIR);
+  settingsManager.applyOverrides({
+    compaction: { enabled: false },
+  });
+
   const opts: Record<string, unknown> = {
     cwd: DATA_DIR,
     thinkingLevel: "off",
     modelRuntime: runtime,
     resourceLoader,
     sessionManager: SessionManager.create(SESSIONS_DIR),
-    settingsManager: SettingsManager.inMemory({
-      compaction: { enabled: false },
-    }),
+    settingsManager,
   };
 
   if (isLarge) {
@@ -210,6 +213,11 @@ export async function getOrReopenSession(
     reload: async () => {},
   };
 
+  const settingsManager = SettingsManager.create(DATA_DIR);
+  settingsManager.applyOverrides({
+    compaction: { enabled: false },
+  });
+
   const { session } = await createAgentSession({
     cwd: DATA_DIR,
     thinkingLevel: "off",
@@ -217,9 +225,7 @@ export async function getOrReopenSession(
     resourceLoader,
     noTools: "all",
     sessionManager: SessionManager.open(thread.session_file),
-    settingsManager: SettingsManager.inMemory({
-      compaction: { enabled: false },
-    }),
+    settingsManager,
   } as any);
 
   liveSessions.set(session.sessionId, session);
