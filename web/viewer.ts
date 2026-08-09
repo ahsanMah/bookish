@@ -1,6 +1,7 @@
 import { GlobalWorkerOptions, getDocument, TextLayer } from "pdfjs-dist";
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 import { docPdfUrl } from "./api.ts";
+import { disableSelectionFix, enableSelectionFix } from "./textselection.ts";
 
 GlobalWorkerOptions.workerSrc = "/assets/pdf.worker.min.mjs";
 
@@ -118,6 +119,7 @@ export async function createViewer(container: HTMLElement, docId: string): Promi
       p.rendering = false;
     }
     p.rendered = true;
+    enableSelectionFix(textLayerDiv);
     if (renderScale !== scale) {
       // Zoom changed while rendering — redo at the current scale.
       clearPage(p);
@@ -126,6 +128,8 @@ export async function createViewer(container: HTMLElement, docId: string): Promi
   }
 
   function clearPage(p: PageState): void {
+    const textLayerDiv = p.el.querySelector<HTMLElement>(".textLayer");
+    if (textLayerDiv) disableSelectionFix(textLayerDiv);
     p.renderTask?.cancel();
     p.renderTask = null;
     p.textLayer?.cancel();
