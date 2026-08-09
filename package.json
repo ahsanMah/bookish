@@ -1,0 +1,14 @@
+{
+  "name": "bookish",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "^0.84.1",
+    "pdfjs-dist": "^6.2.108"
+  }
+}
