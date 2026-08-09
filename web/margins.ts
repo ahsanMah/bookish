@@ -1,13 +1,18 @@
-import type { Highlight } from "./api.ts";
-import { deleteHighlight as apiDeleteHighlight } from "./api.ts";
+import type { Highlight, WsEvent } from "./api.ts";
+import {
+  createThread,
+  deleteHighlight as apiDeleteHighlight,
+  sendMessage,
+} from "./api.ts";
 import { showToast } from "./main.ts";
 
 export interface MarginsController {
   update(): void;
   destroy(): void;
   focusCard(highlightId: string): void;
-  /** Called by highlights controller when a highlight is created with ask=true */
   openCardInput(highlightId: string): void;
+  handleWsEvent(event: WsEvent): void;
+  getMessages(hlId: string): Array<{ role: string; text: string }>;
 }
 
 interface CardState {
@@ -135,7 +140,7 @@ export function initMargins(
         });
         input.addEventListener("keydown", (e) => {
           if (e.key === "Enter" && state.inputVal.trim()) {
-            showToast("LLM not wired yet — coming in step 5");
+            void doSend(hl, state);
           }
           if (e.key === "Escape") {
             state.showInput = false;
@@ -149,7 +154,7 @@ export function initMargins(
         sendBtn.textContent = "→";
         sendBtn.addEventListener("click", () => {
           if (state.inputVal.trim()) {
-            showToast("LLM not wired yet — coming in step 5");
+            void doSend(hl, state);
           }
         });
         row.append(input, sendBtn);
@@ -354,6 +359,63 @@ export function initMargins(
     }
   }
 
+  // Map threadId → highlightId for WS event routing
+  const threadToHighlight = new Map<string, string>();
+
+  // Initialize from existing thread data
+  function hydrateExistingThreads(): void {
+    for (const hl of getHighlights()) {
+      if (hl.thread) {
+        threadToHighlight.set(hl.thread.id, hl.id);
+        const state = getOrCreateState(hl.id);
+        if (hl.thread.messages) {
+          state.messages = hl.thread.messages.map((m) => ({
+            role: m.role as "user" | "assistant",
+            text: m.text,
+          }));
+        }
+      }
+    }
+  }
+  hydrateExistingThreads();
+
+  async function doSend(hl: Highlight, state: CardState): Promise<void> {
+    const question = state.inputVal.trim();
+    if (!question) return;
+
+    state.messages.push({ role: "user", text: question });
+    state.messages.push({ role: "loading", text: "" });
+    state.showInput = false;
+    state.inputVal = "";
+    rebuildCard(hl);
+    scheduleUpdate();
+
+    try {
+      if (!hl.thread) {
+        const result = await createThread(hl.doc_id, hl.id, question);
+        hl.thread = {
+          id: result.threadId,
+          highlight_id: hl.id,
+          session_file: "",
+          messages: [],
+        };
+        threadToHighlight.set(result.threadId, hl.id);
+      } else {
+        await sendMessage(hl.thread.id, question);
+      }
+    } catch (err) {
+      // Remove loading indicator and show error
+      state.messages = state.messages.filter((m) => m.role !== "loading");
+      state.messages.push({
+        role: "assistant",
+        text: `Error: ${err instanceof Error ? err.message : String(err)}`,
+      });
+      state.showInput = true;
+      rebuildCard(hl);
+      scheduleUpdate();
+    }
+  }
+
   // Event-driven repositioning (no setInterval)
   const onScroll = () => scheduleUpdate();
   window.addEventListener("scroll", onScroll, true);
@@ -397,6 +459,49 @@ export function initMargins(
       const hl = getHighlights().find((h) => h.id === highlightId);
       if (hl) rebuildCard(hl);
       scheduleUpdate();
+    },
+    handleWsEvent(event: WsEvent) {
+      const hlId = threadToHighlight.get(event.threadId);
+      if (!hlId) return;
+      const state = cardStates.get(hlId);
+      if (!state) return;
+      const hl = getHighlights().find((h) => h.id === hlId);
+      if (!hl) return;
+
+      if (event.type === "delta") {
+        // Replace loading with streaming assistant message
+        const last = state.messages[state.messages.length - 1];
+        if (last?.role === "loading") {
+          state.messages[state.messages.length - 1] = {
+            role: "assistant",
+            text: event.text,
+          };
+        } else if (last?.role === "assistant") {
+          last.text += event.text;
+        }
+        rebuildCard(hl);
+        scheduleUpdate();
+      } else if (event.type === "done") {
+        // Remove any remaining loading indicator
+        state.messages = state.messages.filter((m) => m.role !== "loading");
+        state.showInput = true;
+        rebuildCard(hl);
+        scheduleUpdate();
+      } else if (event.type === "error") {
+        state.messages = state.messages.filter((m) => m.role !== "loading");
+        state.messages.push({
+          role: "assistant",
+          text: `Error: ${event.message}`,
+        });
+        state.showInput = true;
+        rebuildCard(hl);
+        scheduleUpdate();
+      }
+    },
+    getMessages(hlId: string): Array<{ role: string; text: string }> {
+      const state = cardStates.get(hlId);
+      if (!state) return [];
+      return state.messages.filter((m) => m.role !== "loading");
     },
   };
 }

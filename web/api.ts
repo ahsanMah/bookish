@@ -13,10 +13,16 @@ export interface Doc {
   created_at: number;
 }
 
+export interface ThreadMessage {
+  role: string;
+  text: string;
+}
+
 export interface HighlightThread {
   id: string;
   highlight_id: string;
   session_file: string;
+  messages: ThreadMessage[];
 }
 
 export interface Highlight {
@@ -84,4 +90,60 @@ export function createHighlight(
 
 export function deleteHighlight(docId: string, highlightId: string): Promise<{ ok: boolean }> {
   return request(`/api/docs/${docId}/highlights/${highlightId}`, { method: "DELETE" });
+}
+
+export function createThread(
+  docId: string,
+  highlightId: string,
+  question: string,
+): Promise<{ threadId: string }> {
+  return request(`/api/docs/${docId}/highlights/${highlightId}/thread`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  });
+}
+
+export function sendMessage(
+  threadId: string,
+  question: string,
+): Promise<{ ok: boolean }> {
+  return request(`/api/threads/${threadId}/messages`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  });
+}
+
+export type WsEvent =
+  | { type: "delta"; threadId: string; text: string }
+  | { type: "done"; threadId: string }
+  | { type: "error"; threadId: string; message: string };
+
+export function connectWS(
+  docId: string,
+  onEvent: (event: WsEvent) => void,
+): { close: () => void } {
+  const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(`${protocol}//${location.host}/ws`);
+
+  ws.addEventListener("open", () => {
+    ws.send(JSON.stringify({ docId }));
+  });
+
+  ws.addEventListener("message", (e) => {
+    const event = JSON.parse(String(e.data)) as WsEvent;
+    onEvent(event);
+  });
+
+  ws.addEventListener("close", () => {
+    // Reconnect after a delay
+    setTimeout(() => {
+      const reconnected = connectWS(docId, onEvent);
+      cleanup = reconnected.close;
+    }, 2000);
+  });
+
+  let cleanup = () => ws.close();
+  return { get close() { return cleanup; } };
 }

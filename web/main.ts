@@ -1,4 +1,4 @@
-import { getDocState, listDocs, uploadDoc } from "./api.ts";
+import { connectWS, getDocState, listDocs, uploadDoc } from "./api.ts";
 import { exportNotes } from "./export.ts";
 import { initHighlights, type HighlightsController } from "./highlights.ts";
 import { initMargins, type MarginsController } from "./margins.ts";
@@ -21,6 +21,7 @@ window.addEventListener("unhandledrejection", (e) => {
 let activeViewer: Viewer | null = null;
 let activeHighlights: HighlightsController | null = null;
 let activeMargins: MarginsController | null = null;
+let activeWs: { close: () => void } | null = null;
 
 // ---------------------------------------------------------------- toast
 
@@ -35,6 +36,8 @@ export function showToast(message: string): void {
 // ---------------------------------------------------------------- routing
 
 function route(): void {
+  activeWs?.close();
+  activeWs = null;
   activeMargins?.destroy();
   activeMargins = null;
   activeHighlights?.destroy();
@@ -234,9 +237,13 @@ async function renderReader(docId: string): Promise<void> {
   exportBtn.addEventListener("click", () => {
     exportNotes(
       hlCtrl.highlights,
-      (_hlId: string) => [],
+      (hlId: string) => marginsCtrl.getMessages(hlId),
       state.doc.filename,
     );
+  });
+
+  activeWs = connectWS(docId, (event) => {
+    marginsCtrl.handleWsEvent(event);
   });
 }
 

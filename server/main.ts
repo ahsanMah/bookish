@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import {
   PDF_DIR,
+  db,
   deleteHighlight,
   getDoc,
   getHighlight,
@@ -11,6 +12,15 @@ import {
   listHighlights,
 } from "./db.ts";
 import { extractPdf } from "./pdf.ts";
+import {
+  createThreadSession,
+  getOrReopenSession,
+  getSessionMessages,
+  promptSession,
+  type WsBroadcast,
+  type WsEvent,
+} from "./agent.ts";
+import type { ServerWebSocket } from "bun";
 
 const WEB_DIR = join(import.meta.dir, "..", "web");
 
@@ -18,7 +28,29 @@ function json(body: unknown, status = 200): Response {
   return Response.json(body, { status });
 }
 
-const server = Bun.serve({
+// ---------------------------------------------------------------- WebSocket
+
+interface WsData {
+  docId: string;
+}
+
+const wsClients = new Set<ServerWebSocket<WsData>>();
+
+const broadcast: WsBroadcast = (docId, event) => {
+  const msg = JSON.stringify(event);
+  for (const ws of wsClients) {
+    if (ws.data.docId === docId) {
+      ws.send(msg);
+    }
+  }
+};
+
+// Track which threads are currently streaming to reject concurrent prompts
+const streamingThreads = new Set<string>();
+
+// ---------------------------------------------------------------- Server
+
+const server = Bun.serve<WsData>({
   hostname: "127.0.0.1",
   port: Number(process.env.PORT ?? 0),
 
@@ -39,7 +71,6 @@ const server = Bun.serve({
         const bytes = new Uint8Array(await file.arrayBuffer());
         let extracted;
         try {
-          // pdfjs transfers (detaches) the buffer it receives — hand it a copy.
           extracted = await extractPdf(bytes.slice());
         } catch (err) {
           return json({ error: `not a readable PDF: ${err}` }, 422);
@@ -120,20 +151,136 @@ const server = Bun.serve({
       },
     },
 
-    "/api/docs/:id/state": (req) => {
+    "/api/docs/:id/highlights/:hid/thread": {
+      POST: async (req) => {
+        const doc = getDoc(req.params.id);
+        if (!doc) return json({ error: "unknown doc" }, 404);
+        const hl = getHighlight(req.params.hid);
+        if (!hl || hl.doc_id !== doc.id) return json({ error: "unknown highlight" }, 404);
+
+        const existing = getThreadForHighlight(hl.id);
+        if (existing) return json({ error: "thread already exists" }, 409);
+
+        const body = (await req.json()) as Record<string, unknown>;
+        const question = body.question;
+        if (typeof question !== "string" || !question.trim())
+          return json({ error: "missing question" }, 400);
+
+        let sess;
+        try {
+          sess = await createThreadSession(doc, hl);
+        } catch (err) {
+          return json({ error: `failed to create session: ${err instanceof Error ? err.message : err}` }, 500);
+        }
+
+        const threadId = crypto.randomUUID();
+        db.query(
+          `INSERT INTO threads (id, highlight_id, session_file) VALUES ($id, $highlight_id, $session_file)`,
+        ).run({
+          id: threadId,
+          highlight_id: hl.id,
+          session_file: sess.sessionFile,
+        });
+
+        const firstMessage =
+          `The reader highlighted this passage on page ${hl.page}: "${hl.text}"\n\nTheir question: ${question.trim()}`;
+
+        streamingThreads.add(threadId);
+        promptSession(sess.session, threadId, firstMessage, broadcast, doc.id)
+          .finally(() => streamingThreads.delete(threadId));
+
+        return json({ threadId }, 202);
+      },
+    },
+
+    "/api/threads/:tid/messages": {
+      POST: async (req) => {
+        const threadId = req.params.tid;
+        const thread = db
+          .query<{ id: string; highlight_id: string; session_file: string }, { id: string }>(
+            `SELECT * FROM threads WHERE id = $id`,
+          )
+          .get({ id: threadId });
+        if (!thread) return json({ error: "unknown thread" }, 404);
+
+        if (streamingThreads.has(threadId))
+          return json({ error: "thread is currently streaming" }, 409);
+
+        const body = (await req.json()) as Record<string, unknown>;
+        const question = body.question;
+        if (typeof question !== "string" || !question.trim())
+          return json({ error: "missing question" }, 400);
+
+        const hl = getHighlight(thread.highlight_id);
+        if (!hl) return json({ error: "highlight not found" }, 404);
+        const doc = getDoc(hl.doc_id);
+        if (!doc) return json({ error: "doc not found" }, 404);
+
+        let session;
+        try {
+          session = await getOrReopenSession(thread);
+        } catch (err) {
+          return json({ error: `failed to reopen session: ${err instanceof Error ? err.message : err}` }, 500);
+        }
+
+        streamingThreads.add(threadId);
+        promptSession(session, threadId, question.trim(), broadcast, doc.id)
+          .finally(() => streamingThreads.delete(threadId));
+
+        return json({ ok: true }, 202);
+      },
+    },
+
+    "/api/docs/:id/state": async (req) => {
       const doc = getDoc(req.params.id);
       if (!doc) return json({ error: "unknown doc" }, 404);
-      const highlights = listHighlights(doc.id).map((h) => ({
-        ...h,
-        rects: JSON.parse(h.rects),
-        thread: getThreadForHighlight(h.id),
-      }));
+      const highlights = [];
+      for (const h of listHighlights(doc.id)) {
+        const thread = getThreadForHighlight(h.id);
+        let messages: Array<{ role: string; text: string }> = [];
+        if (thread) {
+          try {
+            const session = await getOrReopenSession(thread);
+            messages = getSessionMessages(session);
+          } catch {
+            // Session file missing or corrupt — surface empty messages
+          }
+        }
+        highlights.push({
+          ...h,
+          rects: JSON.parse(h.rects),
+          thread: thread ? { ...thread, messages } : null,
+        });
+      }
       return json({ doc, highlights });
     },
   },
 
-  fetch() {
+  fetch(req, server) {
+    const url = new URL(req.url);
+    if (url.pathname === "/ws") {
+      const upgraded = server.upgrade(req, { data: { docId: "" } });
+      if (upgraded) return undefined;
+      return json({ error: "WebSocket upgrade failed" }, 400);
+    }
     return json({ error: "not found" }, 404);
+  },
+
+  websocket: {
+    open(ws) {
+      wsClients.add(ws);
+    },
+    message(ws, message) {
+      try {
+        const data = JSON.parse(String(message)) as { docId?: string };
+        if (data.docId) ws.data.docId = data.docId;
+      } catch {
+        // Ignore malformed messages
+      }
+    },
+    close(ws) {
+      wsClients.delete(ws);
+    },
   },
 });
 
