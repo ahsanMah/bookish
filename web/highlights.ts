@@ -22,6 +22,7 @@ export function initHighlights(
   scaleFn: () => number,
 ): HighlightsController {
   const highlights: Highlight[] = [...existing];
+  const needsReanchor = new Set(existing.map((h) => h.id));
   let onChange: (() => void) | null = null;
   let onClickHL: ((hlId: string) => void) | null = null;
   let onAskHL: ((hlId: string) => void) | null = null;
@@ -73,7 +74,10 @@ export function initHighlights(
   function renderPageHighlights(pageNum: number): void {
     for (const hl of highlights) {
       if (hl.page !== pageNum) continue;
-      reanchor(hl, pageEls);
+      if (needsReanchor.has(hl.id)) {
+        reanchor(hl, pageEls);
+        needsReanchor.delete(hl.id);
+      }
       clearHighlightRects(hl.id);
       renderHighlightRects(hl);
     }
