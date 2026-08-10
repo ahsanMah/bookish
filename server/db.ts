@@ -41,6 +41,10 @@ db.exec(`
     highlight_id TEXT NOT NULL UNIQUE REFERENCES highlights(id),
     session_file TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
 `);
 
 export interface DocRow {
@@ -136,4 +140,18 @@ export function getThreadForHighlight(highlightId: string): ThreadRow | null {
       `SELECT * FROM threads WHERE highlight_id = $highlightId`,
     )
     .get({ highlightId });
+}
+
+export function getSetting(key: string): string | null {
+  const row = db
+    .query<{ value: string }, { key: string }>(`SELECT value FROM settings WHERE key = $key`)
+    .get({ key });
+  return row?.value ?? null;
+}
+
+export function setSetting(key: string, value: string): void {
+  db.query(
+    `INSERT INTO settings (key, value) VALUES ($key, $value)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+  ).run({ key, value });
 }

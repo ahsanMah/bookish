@@ -14,12 +14,14 @@ import {
 import { extractPdf } from "./pdf.ts";
 import {
   createThreadSession,
+  getAvailableModels,
   getOrReopenSession,
   getSessionMessages,
   promptSession,
   type WsBroadcast,
   type WsEvent,
 } from "./agent.ts";
+import { getSetting, setSetting } from "./db.ts";
 import type { ServerWebSocket } from "bun";
 
 const WEB_DIR = join(import.meta.dir, "..", "web");
@@ -228,6 +230,28 @@ const server = Bun.serve<WsData>({
           .finally(() => streamingThreads.delete(threadId));
 
         return json({ ok: true }, 202);
+      },
+    },
+
+    "/api/models": {
+      GET: async () => {
+        const models = await getAvailableModels();
+        return json(models);
+      },
+    },
+
+    "/api/settings/model": {
+      GET: () => {
+        const model = getSetting("model");
+        return json({ model });
+      },
+      PUT: async (req) => {
+        const body = (await req.json()) as Record<string, unknown>;
+        const model = body.model;
+        if (typeof model !== "string" || !model.includes("/"))
+          return json({ error: "model must be provider/id" }, 400);
+        setSetting("model", model);
+        return json({ model });
       },
     },
 

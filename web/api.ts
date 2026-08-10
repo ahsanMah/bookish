@@ -115,6 +115,28 @@ export function sendMessage(
   });
 }
 
+export interface ModelInfo {
+  provider: string;
+  id: string;
+  name: string;
+}
+
+export function getModels(): Promise<ModelInfo[]> {
+  return request("/api/models");
+}
+
+export function getSelectedModel(): Promise<{ model: string | null }> {
+  return request("/api/settings/model");
+}
+
+export function setSelectedModel(model: string): Promise<{ model: string }> {
+  return request("/api/settings/model", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model }),
+  });
+}
+
 export type WsEvent =
   | { type: "delta"; threadId: string; text: string }
   | { type: "done"; threadId: string }

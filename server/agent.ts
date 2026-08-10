@@ -19,6 +19,7 @@ import {
   type HighlightRow,
   type ThreadRow,
   getDocPages,
+  getSetting,
   db,
 } from "./db.ts";
 
@@ -34,6 +35,14 @@ async function getModelRuntime(): Promise<ModelRuntime> {
 }
 
 const liveSessions = new Map<string, AgentSession>();
+
+export async function getAvailableModels(): Promise<
+  Array<{ provider: string; id: string; name: string }>
+> {
+  const runtime = await getModelRuntime();
+  const models = await runtime.getAvailable();
+  return models.map((m) => ({ provider: m.provider, id: m.id, name: m.name }));
+}
 
 function buildSystemPrompt(doc: DocRow, highlight: HighlightRow): string {
   const highlightPage = highlight.page;
@@ -175,6 +184,15 @@ export async function createThreadSession(
     sessionManager: SessionManager.create(SESSIONS_DIR, SESSIONS_DIR),
     settingsManager,
   };
+
+  const modelSetting = getSetting("model");
+  if (modelSetting) {
+    const [provider, modelId] = modelSetting.split("/", 2);
+    if (provider && modelId) {
+      const model = runtime.getModel(provider, modelId);
+      if (model) opts.model = model;
+    }
+  }
 
   if (isLarge) {
     opts.customTools = buildLargeDocTools(doc);
