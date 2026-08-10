@@ -180,11 +180,30 @@ export function initMargins(
 
   function rebuildCard(hl: Highlight): void {
     const old = cardEls.get(hl.id);
+    const body = old?.querySelector(".card-body");
+    const prevScroll = body ? body.scrollTop : 0;
     const newCard = buildCard(hl);
     if (old?.parentElement) {
       old.replaceWith(newCard);
     }
     cardEls.set(hl.id, newCard);
+    const newBody = newCard.querySelector(".card-body");
+    if (newBody && prevScroll > 0) {
+      newBody.scrollTop = prevScroll;
+    }
+  }
+
+  function updateLastBubbleText(hlId: string, text: string): void {
+    const card = cardEls.get(hlId);
+    if (!card) return;
+    const body = card.querySelector(".card-body");
+    if (!body) return;
+    const bubbles = body.querySelectorAll(".card-msg-assistant");
+    const last = bubbles[bubbles.length - 1];
+    if (!last) return;
+    const textEl = last.querySelector("span:last-child");
+    if (textEl) textEl.textContent = text;
+    body.scrollTop = body.scrollHeight;
   }
 
   function determineSide(
@@ -363,15 +382,22 @@ export function initMargins(
   const threadToHighlight = new Map<string, string>();
 
   // Initialize from existing thread data
+  function parseFirstUserMessage(text: string): string {
+    const marker = "Their question: ";
+    const idx = text.indexOf(marker);
+    if (idx !== -1) return text.slice(idx + marker.length);
+    return text;
+  }
+
   function hydrateExistingThreads(): void {
     for (const hl of getHighlights()) {
       if (hl.thread) {
         threadToHighlight.set(hl.thread.id, hl.id);
         const state = getOrCreateState(hl.id);
         if (hl.thread.messages) {
-          state.messages = hl.thread.messages.map((m) => ({
+          state.messages = hl.thread.messages.map((m, i) => ({
             role: m.role as "user" | "assistant",
-            text: m.text,
+            text: i === 0 && m.role === "user" ? parseFirstUserMessage(m.text) : m.text,
           }));
         }
       }
@@ -476,11 +502,12 @@ export function initMargins(
             role: "assistant",
             text: event.text,
           };
+          rebuildCard(hl);
+          scheduleUpdate();
         } else if (last?.role === "assistant") {
           last.text += event.text;
+          updateLastBubbleText(hl.id, last.text);
         }
-        rebuildCard(hl);
-        scheduleUpdate();
       } else if (event.type === "done") {
         // Remove any remaining loading indicator
         state.messages = state.messages.filter((m) => m.role !== "loading");
