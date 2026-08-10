@@ -187,8 +187,10 @@ export async function createThreadSession(
   const sessionFile = session.sessionFile;
   if (!sessionFile) throw new Error("session created without a session file");
 
-  const promptPath = join(SESSIONS_DIR, `${session.sessionId}.prompt.txt`);
-  writeFileSync(promptPath, systemPrompt);
+  if (process.env.PROMPT_DEBUG) {
+    const promptPath = join(SESSIONS_DIR, `${session.sessionId}.prompt.txt`);
+    writeFileSync(promptPath, systemPrompt);
+  }
 
   liveSessions.set(session.sessionId, session);
   return { session, sessionFile };
