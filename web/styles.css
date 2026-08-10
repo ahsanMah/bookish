@@ -513,6 +513,26 @@ body {
   animation: toast-in 0.2s ease;
 }
 
+.empty-hint {
+  color: var(--neutral-500);
+  font-size: 13px;
+  text-align: center;
+  padding: 16px 0;
+}
+
+.empty-highlights-hint {
+  color: var(--neutral-500);
+  font-size: 12px;
+  text-align: center;
+  padding: 48px 12px;
+  line-height: 1.5;
+}
+
+.card-snippet-lost {
+  color: #b85c00;
+  font-style: normal;
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;

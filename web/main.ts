@@ -127,6 +127,13 @@ async function renderLanding(): Promise<void> {
     list.append(item);
   }
 
+  if (docs.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-hint";
+    empty.textContent = "No documents yet. Upload a PDF to get started.";
+    list.append(empty);
+  }
+
   app!.append(title, subtitle, dropZone, list);
 }
 
@@ -215,9 +222,16 @@ async function renderReader(docId: string): Promise<void> {
   );
   activeMargins = marginsCtrl;
 
+  const emptyHint = document.createElement("div");
+  emptyHint.className = "empty-highlights-hint";
+  emptyHint.textContent = "Select text to create your first highlight";
+  marginRight.append(emptyHint);
+
   function updateCounts(): void {
     hlCount.textContent = `${hlCtrl.highlights.length} highlights`;
+    emptyHint.style.display = hlCtrl.highlights.length > 0 ? "none" : "";
   }
+  updateCounts();
 
   hlCtrl.onHighlightsChange = () => {
     updateCounts();

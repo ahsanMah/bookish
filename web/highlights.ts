@@ -177,7 +177,7 @@ function reanchor(hl: Highlight, pageEls: HTMLDivElement[]): void {
     hl.end_offset = idx + expected.length;
     return;
   }
-  // Mark as lost — rects are still usable for rendering
+  (hl as any).lost = true;
 }
 
 function textLayerText(textLayer: HTMLElement): string {

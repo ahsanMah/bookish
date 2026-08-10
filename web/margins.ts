@@ -70,9 +70,14 @@ export function initMargins(
 
     const snippet = document.createElement("span");
     snippet.className = "card-snippet";
-    const snippetText =
-      hl.text.length > 77 ? hl.text.slice(0, 77) + "…" : hl.text;
-    snippet.textContent = snippetText;
+    if ((hl as any).lost) {
+      snippet.textContent = "⚠ Highlight lost";
+      snippet.classList.add("card-snippet-lost");
+    } else {
+      const snippetText =
+        hl.text.length > 77 ? hl.text.slice(0, 77) + "…" : hl.text;
+      snippet.textContent = snippetText;
+    }
 
     const chevron = document.createElement("span");
     chevron.className = "card-chevron";
