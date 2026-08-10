@@ -447,6 +447,28 @@ export function initMargins(
     }
   }
 
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      let collapsed = false;
+      for (const [hlId, state] of cardStates) {
+        if (state.showInput) {
+          state.showInput = false;
+          state.inputVal = "";
+          const hl = getHighlights().find((h) => h.id === hlId);
+          if (hl) rebuildCard(hl);
+          collapsed = true;
+        } else if (!state.collapsed) {
+          state.collapsed = true;
+          const hl = getHighlights().find((h) => h.id === hlId);
+          if (hl) rebuildCard(hl);
+          collapsed = true;
+        }
+      }
+      if (collapsed) scheduleUpdate();
+    }
+  };
+  document.addEventListener("keydown", onKeyDown);
+
   // Event-driven repositioning (no setInterval)
   const onScroll = () => scheduleUpdate();
   window.addEventListener("scroll", onScroll, true);
@@ -457,6 +479,7 @@ export function initMargins(
   return {
     update: scheduleUpdate,
     destroy() {
+      document.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("scroll", onScroll, true);
       resizeObs.disconnect();
       svgOverlay.remove();
