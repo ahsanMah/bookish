@@ -10,6 +10,8 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   DATA_DIR,
   SESSIONS_DIR,
@@ -184,6 +186,9 @@ export async function createThreadSession(
   const { session } = await createAgentSession(opts as any);
   const sessionFile = session.sessionFile;
   if (!sessionFile) throw new Error("session created without a session file");
+
+  const promptPath = join(SESSIONS_DIR, `${session.sessionId}.prompt.txt`);
+  writeFileSync(promptPath, systemPrompt);
 
   liveSessions.set(session.sessionId, session);
   return { session, sessionFile };
