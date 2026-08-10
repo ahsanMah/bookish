@@ -1,4 +1,12 @@
-import { connectWS, getDocState, listDocs, uploadDoc } from "./api.ts";
+import {
+  connectWS,
+  getDocState,
+  getModels,
+  getSelectedModel,
+  listDocs,
+  setSelectedModel,
+  uploadDoc,
+} from "./api.ts";
 import { exportNotes } from "./export.ts";
 import { initHighlights, type HighlightsController } from "./highlights.ts";
 import { initMargins, type MarginsController } from "./margins.ts";
@@ -165,7 +173,12 @@ async function renderReader(docId: string): Promise<void> {
 
   const exportBtn = navButton("Export", "Export highlights as Markdown");
 
-  nav.append(back, docTitle, spacer, hlCount, zoomOut, zoomLevel, zoomIn, exportBtn);
+  const modelSelect = document.createElement("select");
+  modelSelect.className = "model-select";
+  modelSelect.title = "Model for new threads";
+  void initModelPicker(modelSelect);
+
+  nav.append(back, docTitle, spacer, hlCount, zoomOut, zoomLevel, zoomIn, exportBtn, modelSelect);
 
   // 3-column layout: left margin | pages | right margin
   const layout = document.createElement("div");
@@ -245,6 +258,32 @@ async function renderReader(docId: string): Promise<void> {
   activeWs = connectWS(docId, (event) => {
     marginsCtrl.handleWsEvent(event);
   });
+}
+
+async function initModelPicker(select: HTMLSelectElement): Promise<void> {
+  try {
+    const [models, { model: current }] = await Promise.all([
+      getModels(),
+      getSelectedModel(),
+    ]);
+    for (const m of models) {
+      const opt = document.createElement("option");
+      opt.value = `${m.provider}/${m.id}`;
+      opt.textContent = m.name;
+      if (current === `${m.provider}/${m.id}`) opt.selected = true;
+      select.append(opt);
+    }
+    select.addEventListener("change", () => {
+      void setSelectedModel(select.value).catch((err) =>
+        showToast(err instanceof Error ? err.message : String(err)),
+      );
+    });
+  } catch {
+    const opt = document.createElement("option");
+    opt.textContent = "No models available";
+    select.append(opt);
+    select.disabled = true;
+  }
 }
 
 function navButton(label: string, title: string): HTMLButtonElement {
