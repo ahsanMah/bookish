@@ -9,8 +9,6 @@ GlobalWorkerOptions.workerSrc = "/assets/pdf.worker.min.mjs";
 const RENDER_MARGIN = "1500px";
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 4;
-/** Fit-to-width never enlarges past this; explicit zoom can. */
-const MAX_FIT_SCALE = 1.5;
 const ZOOM_STEP = 1.2;
 const RESIZE_DEBOUNCE_MS = 150;
 
@@ -108,7 +106,7 @@ export async function createViewer(container: HTMLElement, docId: string): Promi
   function fitScale(): number {
     const availableWidth = parseFloat(getComputedStyle(container).minWidth);
     if (!(availableWidth > 0)) throw new Error("viewer container has no min-width");
-    return clamp(availableWidth / pages[0]!.baseWidth, MIN_SCALE, MAX_FIT_SCALE);
+    return clamp(availableWidth / pages[0]!.baseWidth, MIN_SCALE, MAX_SCALE);
   }
   let scale = fitScale();
   let zoomFactor = 1;
