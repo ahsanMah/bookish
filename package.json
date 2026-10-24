@@ -1,0 +1,19 @@
+{
+  "name": "bookish",
+  "private": true,
+  "scripts": {
+    "build:web": "bun run scripts/build-web.ts",
+    "watch:web": "bun run scripts/build-web.ts --watch",
+    "start": "bun run server/main.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "^0.84.1",
+    "pdfjs-dist": "^6.2.108"
+  }
+}
