@@ -570,21 +570,30 @@ export function initMargins(
   };
 }
 
+/**
+ * Makes the comment cards in `parent` match `desired`, in order. Other
+ * children (e.g. the empty-state hint) are left alone.
+ */
 function reconcileChildren(parent: HTMLElement, desired: HTMLElement[]): void {
   const desiredSet = new Set(desired);
-  // Remove children not in the desired list
-  for (const child of [...parent.children]) {
+  const cards = () => [...parent.children].filter((c) => c.classList.contains("comment-card"));
+  // Remove cards not in the desired list
+  for (const child of cards()) {
     if (!desiredSet.has(child as HTMLElement)) {
       child.remove();
     }
   }
-  // Append/reorder to match desired order, skipping nodes already in position
-  let cursor = parent.firstElementChild;
+  // Append/reorder to match desired order, skipping cards already in position
+  const current = cards();
+  let i = 0;
   for (const el of desired) {
+    const cursor = current[i] ?? null;
     if (el === cursor) {
-      cursor = cursor.nextElementSibling;
+      i++;
     } else {
       parent.insertBefore(el, cursor);
+      const moved = current.indexOf(el, i);
+      if (moved !== -1) current.splice(moved, 1);
     }
   }
 }
