@@ -54,7 +54,7 @@ const streamingThreads = new Set<string>();
 
 const server = Bun.serve<WsData>({
   hostname: "127.0.0.1",
-  port: Number(process.env.PORT ?? 0),
+  port: Number(process.env.PORT ?? 3000),
 
   routes: {
     "/": () => new Response(Bun.file(join(WEB_DIR, "index.html"))),

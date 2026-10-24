@@ -19,7 +19,7 @@ bun run build:web
 bun run server/main.ts
 ```
 
-The server binds `127.0.0.1` on a dynamic port and prints its URL.
+The server binds `127.0.0.1:3000` (set `PORT` to change it) and prints its URL.
 Data (SQLite DB, uploaded PDFs, pi session files) lives in `./data`
 or `$BOOKISH_DATA_DIR`.
 
@@ -28,7 +28,7 @@ or `$BOOKISH_DATA_DIR`.
 | Variable | Default | Description |
 |---|---|---|
 | `BOOKISH_DATA_DIR` | `./data` | Root for all persisted data |
-| `PORT` | dynamic | Fixed port for the HTTP server |
+| `PORT` | `3000` | Port for the HTTP server |
 | `PROMPT_DEBUG` | unset | When set, dumps system prompts to `data/sessions/<id>.prompt.txt` |
 
 ## Model selection
