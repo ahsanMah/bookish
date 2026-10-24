@@ -258,6 +258,11 @@ export function initMargins(
     });
   }
 
+  /** The column a card is shown in; all go right when the left margin is hidden (narrow windows). */
+  function displaySide(hlId: string): "left" | "right" {
+    return leftCol.offsetWidth === 0 ? "right" : cardSides.get(hlId)!;
+  }
+
   function doUpdate(): void {
     const highlights = getHighlights();
 
@@ -304,8 +309,8 @@ export function initMargins(
 
     // Place cards in their columns, preserving DOM position when unchanged
     // to avoid blurring focused inputs.
-    const leftSorted = sorted.filter((hl) => cardSides.get(hl.id) === "left");
-    const rightSorted = sorted.filter((hl) => cardSides.get(hl.id) === "right");
+    const leftSorted = sorted.filter((hl) => displaySide(hl.id) === "left");
+    const rightSorted = sorted.filter((hl) => displaySide(hl.id) === "right");
     reconcileChildren(leftCol, leftSorted.map((hl) => cardEls.get(hl.id)!));
     reconcileChildren(rightCol, rightSorted.map((hl) => cardEls.get(hl.id)!));
 
@@ -317,7 +322,7 @@ export function initMargins(
 
     for (const hl of sorted) {
       const card = cardEls.get(hl.id)!;
-      const side = cardSides.get(hl.id)!;
+      const side = displaySide(hl.id);
       const col = side === "left" ? leftCol : rightCol;
       const colTop = col.getBoundingClientRect().top + scrollTop;
       const hlTop = getHighlightViewportTop(hl) + scrollTop;
@@ -342,8 +347,8 @@ export function initMargins(
     svgOverlay.replaceChildren();
     for (const hl of sorted) {
       const card = cardEls.get(hl.id);
-      const side = cardSides.get(hl.id);
-      if (!card || !side) continue;
+      if (!card || !cardSides.has(hl.id)) continue;
+      const side = displaySide(hl.id);
 
       const pageEl = document.querySelector<HTMLElement>(
         `.page[data-page="${hl.page}"]`,
@@ -475,12 +480,16 @@ export function initMargins(
 
   const resizeObs = new ResizeObserver(() => scheduleUpdate());
   resizeObs.observe(pagesCol);
+  // Window resizes can move the columns (or hide the left one) without
+  // changing the pages column's size.
+  window.addEventListener("resize", onScroll);
 
   return {
     update: scheduleUpdate,
     destroy() {
       document.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
       resizeObs.disconnect();
       svgOverlay.remove();
       leftCol.replaceChildren();
