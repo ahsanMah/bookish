@@ -169,13 +169,16 @@ export async function createViewer(container: HTMLElement, docId: string): Promi
     try {
       await Promise.all([p.renderTask.promise, p.textLayer.render()]);
     } catch (err) {
-      // Cancellation (zoom / scroll-away mid-render) is expected; anything else is a bug.
+      // Cleared mid-render (zoom / scroll-away / density change): the page may
+      // already be re-rendering, so leave its state alone.
+      if (generation !== p.generation) return;
+      p.rendering = false;
       if ((err as { name?: string }).name !== "RenderingCancelledException") throw err;
       clearPage(p);
       return;
-    } finally {
-      p.rendering = false;
     }
+    if (generation !== p.generation) return;
+    p.rendering = false;
     p.rendered = true;
     enableSelectionFix(textLayerDiv);
     onPageRendered?.(p.pageNum);
@@ -314,7 +317,7 @@ export async function createViewer(container: HTMLElement, docId: string): Promi
   }
   function onDevicePixelRatioChange(): void {
     for (const p of pages) {
-      if (!p.rendered) continue;
+      if (!p.rendered && !p.rendering) continue;
       clearPage(p);
       if (p.visible) void renderPage(p);
     }
