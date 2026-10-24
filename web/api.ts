@@ -147,25 +147,34 @@ export function connectWS(
   onEvent: (event: WsEvent) => void,
 ): { close: () => void } {
   const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  const ws = new WebSocket(`${protocol}//${location.host}/ws`);
+  let ws: WebSocket;
+  let closed = false;
+  let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
-  ws.addEventListener("open", () => {
-    ws.send(JSON.stringify({ docId }));
-  });
+  function open(): void {
+    ws = new WebSocket(`${protocol}//${location.host}/ws`);
 
-  ws.addEventListener("message", (e) => {
-    const event = JSON.parse(String(e.data)) as WsEvent;
-    onEvent(event);
-  });
+    ws.addEventListener("open", () => {
+      ws.send(JSON.stringify({ docId }));
+    });
 
-  ws.addEventListener("close", () => {
-    // Reconnect after a delay
-    setTimeout(() => {
-      const reconnected = connectWS(docId, onEvent);
-      cleanup = reconnected.close;
-    }, 2000);
-  });
+    ws.addEventListener("message", (e) => {
+      const event = JSON.parse(String(e.data)) as WsEvent;
+      onEvent(event);
+    });
 
-  let cleanup = () => ws.close();
-  return { get close() { return cleanup; } };
+    ws.addEventListener("close", () => {
+      // Reconnect after a delay, unless the caller closed us on purpose
+      if (!closed) reconnectTimer = setTimeout(open, 2000);
+    });
+  }
+  open();
+
+  return {
+    close() {
+      closed = true;
+      clearTimeout(reconnectTimer);
+      ws.close();
+    },
+  };
 }

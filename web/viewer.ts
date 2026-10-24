@@ -13,7 +13,9 @@ const ZOOM_STEP = 1.2;
 
 interface PageState {
   pageNum: number; // 1-based
-  proxy: PDFPageProxy;
+  /** Loaded on first render; until then dimensions are page 1's. */
+  proxy: PDFPageProxy | null;
+  proxyPromise: Promise<PDFPageProxy> | null;
   baseWidth: number; // scale-1 CSS px
   baseHeight: number;
   el: HTMLDivElement;
@@ -22,6 +24,8 @@ interface PageState {
   rendering: boolean;
   renderTask: RenderTask | null;
   textLayer: TextLayer | null;
+  /** Bumped by clearPage so an in-flight renderPage knows it was cancelled. */
+  generation: number;
 }
 
 export interface Viewer {
@@ -40,26 +44,49 @@ export async function createViewer(container: HTMLElement, docId: string): Promi
   const loadingTask = getDocument({ url: docPdfUrl(docId) });
   const pdf: PDFDocumentProxy = await loadingTask.promise;
 
+  // Only page 1 is fetched up front; the rest use its size as a placeholder
+  // and load their own proxy (and real size) when first scrolled near.
+  const firstProxy = await pdf.getPage(1);
+  const firstVp = firstProxy.getViewport({ scale: 1 });
   const pages: PageState[] = [];
   for (let i = 1; i <= pdf.numPages; i++) {
-    const proxy = await pdf.getPage(i);
-    const vp = proxy.getViewport({ scale: 1 });
     const el = document.createElement("div");
     el.className = "page";
     el.dataset.page = String(i);
-    el.style.setProperty("--user-unit", String(proxy.userUnit));
-    pages.push({
+    const p: PageState = {
       pageNum: i,
-      proxy,
-      baseWidth: vp.width,
-      baseHeight: vp.height,
+      proxy: null,
+      proxyPromise: null,
+      baseWidth: firstVp.width,
+      baseHeight: firstVp.height,
       el,
       visible: false,
       rendered: false,
       rendering: false,
       renderTask: null,
       textLayer: null,
+      generation: 0,
+    };
+    if (i === 1) setProxy(p, firstProxy);
+    pages.push(p);
+  }
+
+  function setProxy(p: PageState, proxy: PDFPageProxy): void {
+    const vp = proxy.getViewport({ scale: 1 });
+    p.proxy = proxy;
+    p.baseWidth = vp.width;
+    p.baseHeight = vp.height;
+    p.el.style.setProperty("--user-unit", String(proxy.userUnit));
+  }
+
+  async function loadProxy(p: PageState): Promise<PDFPageProxy> {
+    if (p.proxy) return p.proxy;
+    p.proxyPromise ??= pdf.getPage(p.pageNum).then((proxy) => {
+      setProxy(p, proxy);
+      applyPageDimensions(p);
+      return proxy;
     });
+    return p.proxyPromise;
   }
 
   // Initial scale: fit page 1 to the container's width (capped).
@@ -81,8 +108,11 @@ export async function createViewer(container: HTMLElement, docId: string): Promi
   async function renderPage(p: PageState): Promise<void> {
     if (p.rendered || p.rendering) return;
     p.rendering = true;
+    const generation = p.generation;
+    const proxy = await loadProxy(p);
+    if (generation !== p.generation) return; // cleared while loading
     const renderScale = scale;
-    const viewport = p.proxy.getViewport({ scale: renderScale });
+    const viewport = proxy.getViewport({ scale: renderScale });
     const dpr = window.devicePixelRatio || 1;
 
     const canvas = document.createElement("canvas");
@@ -98,13 +128,13 @@ export async function createViewer(container: HTMLElement, docId: string): Promi
 
     p.el.append(canvas, highlightLayer, textLayerDiv);
 
-    p.renderTask = p.proxy.render({
+    p.renderTask = proxy.render({
       canvas,
       viewport,
       transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
     });
     p.textLayer = new TextLayer({
-      textContentSource: p.proxy.streamTextContent(),
+      textContentSource: proxy.streamTextContent(),
       container: textLayerDiv,
       viewport,
     });
@@ -130,6 +160,7 @@ export async function createViewer(container: HTMLElement, docId: string): Promi
   }
 
   function clearPage(p: PageState): void {
+    p.generation++;
     const textLayerDiv = p.el.querySelector<HTMLElement>(".textLayer");
     if (textLayerDiv) disableSelectionFix(textLayerDiv);
     p.renderTask?.cancel();

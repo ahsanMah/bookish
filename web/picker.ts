@@ -141,7 +141,8 @@ function showPicker(selRect: DOMRect): void {
   el.className = "highlight-picker";
 
   const x = Math.max(8, Math.min(selRect.left + selRect.width / 2 - 110, window.innerWidth - 240));
-  const y = selRect.top - 44;
+  // Above the selection, or below it when there's no room at the top.
+  const y = selRect.top - 44 >= 8 ? selRect.top - 44 : selRect.bottom + 8;
   el.style.left = `${x}px`;
   el.style.top = `${y}px`;
 

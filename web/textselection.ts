@@ -7,6 +7,7 @@
  */
 
 const textLayers = new Map<HTMLElement, HTMLElement>();
+const layerACs = new Map<HTMLElement, AbortController>();
 let selectionAC: AbortController | null = null;
 
 /** Call after a TextLayer has rendered into `textLayerDiv`. */
@@ -14,13 +15,19 @@ export function enableSelectionFix(textLayerDiv: HTMLElement): void {
   const end = document.createElement("div");
   end.className = "endOfContent";
   textLayerDiv.append(end);
-  textLayerDiv.addEventListener("mousedown", () => textLayerDiv.classList.add("selecting"));
+  const ac = new AbortController();
+  textLayerDiv.addEventListener("mousedown", () => textLayerDiv.classList.add("selecting"), {
+    signal: ac.signal,
+  });
+  layerACs.set(textLayerDiv, ac);
   textLayers.set(textLayerDiv, end);
   enableGlobalListener();
 }
 
 /** Call when the text layer is destroyed. */
 export function disableSelectionFix(textLayerDiv: HTMLElement): void {
+  layerACs.get(textLayerDiv)?.abort();
+  layerACs.delete(textLayerDiv);
   textLayers.delete(textLayerDiv);
   if (textLayers.size === 0) {
     selectionAC?.abort();

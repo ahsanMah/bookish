@@ -220,7 +220,7 @@ const server = Bun.serve<WsData>({
 
         let session;
         try {
-          session = await getOrReopenSession(thread);
+          session = await getOrReopenSession(thread, doc, hl);
         } catch (err) {
           return json({ error: `failed to reopen session: ${err instanceof Error ? err.message : err}` }, 500);
         }
@@ -264,7 +264,7 @@ const server = Bun.serve<WsData>({
         let messages: Array<{ role: string; text: string }> = [];
         if (thread) {
           try {
-            const session = await getOrReopenSession(thread);
+            const session = await getOrReopenSession(thread, doc, h);
             messages = getSessionMessages(session);
           } catch {
             // Session file missing or corrupt — surface empty messages

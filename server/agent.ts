@@ -115,7 +115,14 @@ function buildLargeDocTools(doc: DocRow) {
       query: Type.String({ description: "Text to search for" }),
     }),
     execute: async (_toolCallId, params) => {
-      const query = params.query.toLowerCase();
+      const query = params.query.trim().toLowerCase();
+      if (!query) {
+        return {
+          content: [{ type: "text" as const, text: "Query must not be empty." }],
+          details: {},
+          isError: true,
+        };
+      }
       const allPages = getDocPages(doc.id, 1, doc.page_count);
       const matches: string[] = [];
       for (let i = 0; i < allPages.length && matches.length < 20; i++) {
@@ -148,10 +155,16 @@ function buildLargeDocTools(doc: DocRow) {
   return [readPages, searchDocument];
 }
 
-export async function createThreadSession(
+/**
+ * Session options shared by new and reopened threads. pi rebuilds the system
+ * prompt from the resource loader on every session start (it is not stored in
+ * the session file), so a reopened thread must get the same prompt and tools.
+ */
+async function buildSessionOptions(
   doc: DocRow,
   highlight: HighlightRow,
-): Promise<{ session: AgentSession; sessionFile: string }> {
+  sessionManager: SessionManager,
+): Promise<{ opts: Record<string, unknown>; systemPrompt: string }> {
   const systemPrompt = buildSystemPrompt(doc, highlight);
   const isLarge = doc.char_count > LARGE_THRESHOLD;
 
@@ -181,24 +194,38 @@ export async function createThreadSession(
     thinkingLevel: "off",
     modelRuntime: runtime,
     resourceLoader,
-    sessionManager: SessionManager.create(SESSIONS_DIR, SESSIONS_DIR),
+    sessionManager,
     settingsManager,
   };
-
-  const modelSetting = getSetting("model");
-  if (modelSetting) {
-    const [provider, modelId] = modelSetting.split("/", 2);
-    if (provider && modelId) {
-      const model = runtime.getModel(provider, modelId);
-      if (model) opts.model = model;
-    }
-  }
 
   if (isLarge) {
     opts.customTools = buildLargeDocTools(doc);
     opts.noTools = "builtin";
   } else {
     opts.noTools = "all";
+  }
+
+  return { opts, systemPrompt };
+}
+
+export async function createThreadSession(
+  doc: DocRow,
+  highlight: HighlightRow,
+): Promise<{ session: AgentSession; sessionFile: string }> {
+  const { opts, systemPrompt } = await buildSessionOptions(
+    doc,
+    highlight,
+    SessionManager.create(SESSIONS_DIR, SESSIONS_DIR),
+  );
+
+  // Model selection applies to new threads only; reopened ones keep theirs.
+  const modelSetting = getSetting("model");
+  if (modelSetting) {
+    const [provider, modelId] = modelSetting.split("/", 2);
+    if (provider && modelId) {
+      const model = (opts.modelRuntime as ModelRuntime).getModel(provider, modelId);
+      if (model) opts.model = model;
+    }
   }
 
   const { session } = await createAgentSession(opts as any);
@@ -216,42 +243,20 @@ export async function createThreadSession(
 
 export async function getOrReopenSession(
   thread: ThreadRow,
+  doc: DocRow,
+  highlight: HighlightRow,
 ): Promise<AgentSession> {
   // Check live sessions by scanning for matching session file
   for (const [, s] of liveSessions) {
     if (s.sessionFile === thread.session_file) return s;
   }
 
-  const runtime = await getModelRuntime();
-
-  const resourceLoader: ResourceLoader = {
-    getExtensions: () => ({ extensions: [], errors: [], runtime: createExtensionRuntime() }),
-    getSkills: () => ({ skills: [], diagnostics: [] }),
-    getPrompts: () => ({ prompts: [], diagnostics: [] }),
-    getThemes: () => ({ themes: [], diagnostics: [] }),
-    getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => "",
-    getSystemPromptSource: () => undefined,
-    getAppendSystemPrompt: () => [],
-    getAppendSystemPromptSources: () => [],
-    extendResources: () => {},
-    reload: async () => {},
-  };
-
-  const settingsManager = SettingsManager.create(DATA_DIR);
-  settingsManager.applyOverrides({
-    compaction: { enabled: false },
-  });
-
-  const { session } = await createAgentSession({
-    cwd: DATA_DIR,
-    thinkingLevel: "off",
-    modelRuntime: runtime,
-    resourceLoader,
-    noTools: "all",
-    sessionManager: SessionManager.open(thread.session_file),
-    settingsManager,
-  } as any);
+  const { opts } = await buildSessionOptions(
+    doc,
+    highlight,
+    SessionManager.open(thread.session_file),
+  );
+  const { session } = await createAgentSession(opts as any);
 
   liveSessions.set(session.sessionId, session);
   return session;
