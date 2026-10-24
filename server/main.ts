@@ -172,6 +172,7 @@ const server = Bun.serve<WsData>({
         try {
           sess = await createThreadSession(doc, hl);
         } catch (err) {
+          console.error("[pi] failed to create session:", err);
           return json({ error: `failed to create session: ${err instanceof Error ? err.message : err}` }, 500);
         }
 
@@ -222,6 +223,7 @@ const server = Bun.serve<WsData>({
         try {
           session = await getOrReopenSession(thread, doc, hl);
         } catch (err) {
+          console.error("[pi] failed to reopen session:", err);
           return json({ error: `failed to reopen session: ${err instanceof Error ? err.message : err}` }, 500);
         }
 
@@ -266,8 +268,9 @@ const server = Bun.serve<WsData>({
           try {
             const session = await getOrReopenSession(thread, doc, h);
             messages = getSessionMessages(session);
-          } catch {
+          } catch (err) {
             // Session file missing or corrupt — surface empty messages
+            console.error(`[pi] failed to load thread ${thread.id}:`, err);
           }
         }
         highlights.push({

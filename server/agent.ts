@@ -219,13 +219,16 @@ export async function createThreadSession(
   );
 
   // Model selection applies to new threads only; reopened ones keep theirs.
+  // Setting is "<provider>/<model id>"; OpenRouter ids contain slashes too
+  // (e.g. "openrouter/google/gemma-4-31b-it:free"), so split on the first only.
   const modelSetting = getSetting("model");
   if (modelSetting) {
-    const [provider, modelId] = modelSetting.split("/", 2);
-    if (provider && modelId) {
-      const model = (opts.modelRuntime as ModelRuntime).getModel(provider, modelId);
-      if (model) opts.model = model;
-    }
+    const slash = modelSetting.indexOf("/");
+    const provider = modelSetting.slice(0, slash);
+    const modelId = modelSetting.slice(slash + 1);
+    const model = (opts.modelRuntime as ModelRuntime).getModel(provider, modelId);
+    if (!model) throw new Error(`selected model "${modelSetting}" is not available`);
+    opts.model = model;
   }
 
   const { session } = await createAgentSession(opts as any);
@@ -300,6 +303,14 @@ export async function promptSession(
   broadcast: WsBroadcast,
   docId: string,
 ): Promise<void> {
+  const fail = (message: string) => {
+    console.error(`[pi] thread ${threadId} (${session.model?.provider}/${session.model?.id}): ${message}`);
+    broadcast(docId, { type: "error", threadId, message });
+  };
+
+  // pi reports provider failures (402, 429, …) as an assistant message with
+  // stopReason "error" rather than by throwing, so check every finished message.
+  let failed = false;
   const unsubscribe = session.subscribe((event) => {
     if (
       event.type === "message_update" &&
@@ -311,8 +322,15 @@ export async function promptSession(
         text: event.assistantMessageEvent.delta,
       });
     }
+    if (event.type === "message_end" && event.message.role === "assistant") {
+      const msg = event.message as { stopReason?: string; errorMessage?: string };
+      if (!failed && (msg.stopReason === "error" || msg.stopReason === "aborted")) {
+        failed = true;
+        fail(msg.errorMessage ?? `model stopped: ${msg.stopReason}`);
+      }
+    }
     if (event.type === "agent_end") {
-      broadcast(docId, { type: "done", threadId });
+      if (!failed) broadcast(docId, { type: "done", threadId });
       unsubscribe();
     }
   });
@@ -321,10 +339,7 @@ export async function promptSession(
     await session.prompt(question);
   } catch (err) {
     unsubscribe();
-    broadcast(docId, {
-      type: "error",
-      threadId,
-      message: err instanceof Error ? err.message : String(err),
-    });
+    console.error(`[pi] thread ${threadId} prompt threw:`, err);
+    if (!failed) fail(err instanceof Error ? err.message : String(err));
   }
 }
