@@ -208,6 +208,21 @@ async function buildSessionOptions(
   return { opts, systemPrompt };
 }
 
+/**
+ * The model picked in the UI, stored as "<provider>/<model id>". OpenRouter ids
+ * contain slashes too (e.g. "openrouter/google/gemma-4-31b-it:free"), so split
+ * on the first only. Null when nothing is selected (pi's default applies).
+ */
+async function getSelectedModel() {
+  const setting = getSetting("model");
+  if (!setting) return null;
+  const slash = setting.indexOf("/");
+  const runtime = await getModelRuntime();
+  const model = runtime.getModel(setting.slice(0, slash), setting.slice(slash + 1));
+  if (!model) throw new Error(`selected model "${setting}" is not available`);
+  return model;
+}
+
 export async function createThreadSession(
   doc: DocRow,
   highlight: HighlightRow,
@@ -218,18 +233,8 @@ export async function createThreadSession(
     SessionManager.create(SESSIONS_DIR, SESSIONS_DIR),
   );
 
-  // Model selection applies to new threads only; reopened ones keep theirs.
-  // Setting is "<provider>/<model id>"; OpenRouter ids contain slashes too
-  // (e.g. "openrouter/google/gemma-4-31b-it:free"), so split on the first only.
-  const modelSetting = getSetting("model");
-  if (modelSetting) {
-    const slash = modelSetting.indexOf("/");
-    const provider = modelSetting.slice(0, slash);
-    const modelId = modelSetting.slice(slash + 1);
-    const model = (opts.modelRuntime as ModelRuntime).getModel(provider, modelId);
-    if (!model) throw new Error(`selected model "${modelSetting}" is not available`);
-    opts.model = model;
-  }
+  const model = await getSelectedModel();
+  if (model) opts.model = model;
 
   const { session } = await createAgentSession(opts as any);
   const sessionFile = session.sessionFile;
@@ -336,6 +341,16 @@ export async function promptSession(
   });
 
   try {
+    // Every message uses the model currently selected in the UI, so existing
+    // threads switch along with it.
+    const model = await getSelectedModel();
+    if (model && (model.provider !== session.model?.provider || model.id !== session.model?.id)) {
+      await session.setModel(model);
+    }
+    // Some models (and the openrouter/free router's picks) reject requests with
+    // reasoning disabled, so reasoning-capable models get a low thinking level.
+    const level = session.model?.reasoning ? "low" : "off";
+    if (session.thinkingLevel !== level) session.setThinkingLevel(level);
     await session.prompt(question);
   } catch (err) {
     unsubscribe();
