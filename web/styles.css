@@ -122,6 +122,7 @@ body {
   font-weight: 600;
   font-size: 14px;
   max-width: 40vw;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -189,8 +190,9 @@ body {
 /* ---------------------------------------------------------------- reader */
 
 .reader-layout {
+  --margin-min: 240px;
   display: grid;
-  grid-template-columns: minmax(240px, 1fr) max-content minmax(240px, 1fr);
+  grid-template-columns: minmax(var(--margin-min), 1fr) max-content minmax(var(--margin-min), 1fr);
   justify-content: center;
   position: relative;
   width: fit-content;
@@ -207,7 +209,39 @@ body {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  min-width: min(820px, calc(100vw - 496px));
+  /* The width pages fit to at 100% zoom; viewer.ts reads it on resize. */
+  min-width: min(820px, calc(100vw - 2 * var(--margin-min) - 16px));
+}
+
+/* Narrow windows: drop the left margin; all comment cards go right. */
+@media (max-width: 1100px) {
+  .reader-layout {
+    grid-template-columns: max-content minmax(var(--margin-min), 1fr);
+  }
+
+  #margin-left {
+    display: none;
+  }
+
+  .pages-col {
+    padding-left: 16px;
+    min-width: min(820px, calc(100vw - var(--margin-min) - 32px));
+  }
+}
+
+@media (max-width: 760px) {
+  .topnav {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .topnav .hl-count {
+    display: none;
+  }
+
+  .model-select {
+    max-width: 120px;
+  }
 }
 
 /* ---------------------------------------------------------------- pages */
