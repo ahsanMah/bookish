@@ -270,6 +270,24 @@ export async function getOrReopenSession(
   return session;
 }
 
+/**
+ * Rewind the thread to just before its `userIndex`-th user message (0-based,
+ * counting only the current branch), so the next prompt replaces that message
+ * and everything after it. pi keeps the old replies in the session file as an
+ * abandoned branch.
+ */
+export async function rewindToUserMessage(
+  session: AgentSession,
+  userIndex: number,
+): Promise<void> {
+  const userEntries = session.sessionManager
+    .getBranch()
+    .filter((e) => e.type === "message" && e.message.role === "user");
+  const target = userEntries[userIndex];
+  if (!target) throw new Error(`thread has no user message #${userIndex}`);
+  await session.navigateTree(target.id);
+}
+
 export function getSessionMessages(
   session: AgentSession,
 ): Array<{ role: string; text: string }> {

@@ -18,6 +18,7 @@ import {
   getOrReopenSession,
   getSessionMessages,
   promptSession,
+  rewindToUserMessage,
   type WsBroadcast,
   type WsEvent,
 } from "./agent.ts";
@@ -46,6 +47,11 @@ const broadcast: WsBroadcast = (docId, event) => {
     }
   }
 };
+
+/** The first message of a thread carries the highlighted passage. */
+function firstThreadMessage(hl: { page: number; text: string }, question: string): string {
+  return `The reader highlighted this passage on page ${hl.page}: "${hl.text}"\n\nTheir question: ${question}`;
+}
 
 // Track which threads are currently streaming to reject concurrent prompts
 const streamingThreads = new Set<string>();
@@ -185,8 +191,7 @@ const server = Bun.serve<WsData>({
           session_file: sess.sessionFile,
         });
 
-        const firstMessage =
-          `The reader highlighted this passage on page ${hl.page}: "${hl.text}"\n\nTheir question: ${question.trim()}`;
+        const firstMessage = firstThreadMessage(hl, question.trim());
 
         streamingThreads.add(threadId);
         promptSession(sess.session, threadId, firstMessage, broadcast, doc.id)
@@ -229,6 +234,52 @@ const server = Bun.serve<WsData>({
 
         streamingThreads.add(threadId);
         promptSession(session, threadId, question.trim(), broadcast, doc.id)
+          .finally(() => streamingThreads.delete(threadId));
+
+        return json({ ok: true }, 202);
+      },
+    },
+
+    "/api/threads/:tid/messages/:index": {
+      // Edit the index-th user message (0-based): drop it and everything after
+      // it, then re-ask with the new text.
+      PUT: async (req) => {
+        const threadId = req.params.tid;
+        const userIndex = Number(req.params.index);
+        if (!Number.isInteger(userIndex) || userIndex < 0)
+          return json({ error: "bad message index" }, 400);
+        const thread = db
+          .query<{ id: string; highlight_id: string; session_file: string }, { id: string }>(
+            `SELECT * FROM threads WHERE id = $id`,
+          )
+          .get({ id: threadId });
+        if (!thread) return json({ error: "unknown thread" }, 404);
+
+        if (streamingThreads.has(threadId))
+          return json({ error: "thread is currently streaming" }, 409);
+
+        const body = (await req.json()) as Record<string, unknown>;
+        const question = body.question;
+        if (typeof question !== "string" || !question.trim())
+          return json({ error: "missing question" }, 400);
+
+        const hl = getHighlight(thread.highlight_id);
+        if (!hl) return json({ error: "highlight not found" }, 404);
+        const doc = getDoc(hl.doc_id);
+        if (!doc) return json({ error: "doc not found" }, 404);
+
+        let session;
+        try {
+          session = await getOrReopenSession(thread, doc, hl);
+          await rewindToUserMessage(session, userIndex);
+        } catch (err) {
+          console.error("[pi] failed to rewind thread:", err);
+          return json({ error: `failed to edit message: ${err instanceof Error ? err.message : err}` }, 500);
+        }
+
+        const text = userIndex === 0 ? firstThreadMessage(hl, question.trim()) : question.trim();
+        streamingThreads.add(threadId);
+        promptSession(session, threadId, text, broadcast, doc.id)
           .finally(() => streamingThreads.delete(threadId));
 
         return json({ ok: true }, 202);

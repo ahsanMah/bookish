@@ -422,6 +422,83 @@ body {
   color: var(--accent-600);
 }
 
+.card-msg-user {
+  position: relative;
+}
+
+/* Shown on hover (always on touch screens) */
+.card-msg-edit {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font: inherit;
+  font-size: 10px;
+  padding: 1px 6px;
+  border: 1px solid var(--divider);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--neutral-500);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+.card-msg-user:hover .card-msg-edit,
+.card-msg-edit:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .card-msg-edit { opacity: 1; }
+}
+
+.card-msg-edit:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.card-edit-input {
+  font: inherit;
+  font-size: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  resize: vertical;
+  outline: none;
+}
+
+.card-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.card-edit-cancel,
+.card-edit-save {
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.card-edit-cancel {
+  border: 1px solid var(--divider);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.card-edit-save {
+  border: none;
+  background: var(--accent);
+  color: #fff;
+}
+
 .thinking-pulse {
   font-size: 11px;
   color: var(--accent);

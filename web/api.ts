@@ -115,6 +115,19 @@ export function sendMessage(
   });
 }
 
+/** Replace the userIndex-th user message (0-based) and everything after it. */
+export function editMessage(
+  threadId: string,
+  userIndex: number,
+  question: string,
+): Promise<{ ok: boolean }> {
+  return request(`/api/threads/${threadId}/messages/${userIndex}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  });
+}
+
 export interface ModelInfo {
   provider: string;
   id: string;

@@ -2,6 +2,7 @@ import type { Highlight, WsEvent } from "./api.ts";
 import {
   createThread,
   deleteHighlight as apiDeleteHighlight,
+  editMessage,
   sendMessage,
 } from "./api.ts";
 import { showToast } from "./main.ts";
@@ -19,6 +20,9 @@ interface CardState {
   collapsed: boolean;
   showInput: boolean;
   inputVal: string;
+  /** Index into `messages` of the user message being edited, if any. */
+  editing: number | null;
+  editVal: string;
   messages: Array<{ role: "user" | "assistant" | "loading"; text: string }>;
 }
 
@@ -43,7 +47,14 @@ export function initMargins(
   function getOrCreateState(hlId: string): CardState {
     let s = cardStates.get(hlId);
     if (!s) {
-      s = { collapsed: false, showInput: false, inputVal: "", messages: [] };
+      s = {
+        collapsed: false,
+        showInput: false,
+        inputVal: "",
+        editing: null,
+        editVal: "",
+        messages: [],
+      };
       cardStates.set(hlId, s);
     }
     return s;
@@ -117,10 +128,47 @@ export function initMargins(
       const body = document.createElement("div");
       body.className = "card-body";
 
-      for (const msg of state.messages) {
+      const busy = state.messages.some((m) => m.role === "loading");
+      state.messages.forEach((msg, i) => {
         const bubble = document.createElement("div");
         bubble.className = `card-msg card-msg-${msg.role}`;
-        if (msg.role === "loading") {
+        if (state.editing === i) {
+          bubble.classList.add("card-msg-editing");
+          const input = document.createElement("textarea");
+          input.className = "card-edit-input";
+          input.value = state.editVal;
+          input.rows = 3;
+          input.addEventListener("input", () => (state.editVal = input.value));
+          const cancel = () => {
+            state.editing = null;
+            rebuildCard(hl);
+            scheduleUpdate();
+          };
+          input.addEventListener("keydown", (e) => {
+            e.stopPropagation();
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              if (state.editVal.trim()) void doEdit(hl, state);
+            } else if (e.key === "Escape") {
+              cancel();
+            }
+          });
+          const actions = document.createElement("div");
+          actions.className = "card-edit-actions";
+          const cancelBtn = document.createElement("button");
+          cancelBtn.className = "card-edit-cancel";
+          cancelBtn.textContent = "Cancel";
+          cancelBtn.addEventListener("click", cancel);
+          const saveBtn = document.createElement("button");
+          saveBtn.className = "card-edit-save";
+          saveBtn.textContent = "Save & resend";
+          saveBtn.addEventListener("click", () => {
+            if (state.editVal.trim()) void doEdit(hl, state);
+          });
+          actions.append(cancelBtn, saveBtn);
+          bubble.append(input, actions);
+          requestAnimationFrame(() => input.focus({ preventScroll: true }));
+        } else if (msg.role === "loading") {
           bubble.innerHTML = '<span class="thinking-pulse">Thinking…</span>';
         } else {
           const label = document.createElement("span");
@@ -129,9 +177,23 @@ export function initMargins(
           const text = document.createElement("span");
           text.textContent = msg.text;
           bubble.append(label, text);
+          if (msg.role === "user" && hl.thread && !busy && state.editing === null) {
+            const editBtn = document.createElement("button");
+            editBtn.className = "card-msg-edit";
+            editBtn.textContent = "Edit";
+            editBtn.title = "Edit and resend (replaces the replies after it)";
+            editBtn.addEventListener("click", () => {
+              state.editing = i;
+              state.editVal = msg.text;
+              state.showInput = false;
+              rebuildCard(hl);
+              scheduleUpdate();
+            });
+            bubble.append(editBtn);
+          }
         }
         body.append(bubble);
-      }
+      });
 
       if (state.showInput) {
         const row = document.createElement("div");
@@ -444,6 +506,36 @@ export function initMargins(
       state.showInput = true;
       rebuildCard(hl);
       scheduleUpdate();
+    }
+  }
+
+  async function doEdit(hl: Highlight, state: CardState): Promise<void> {
+    const msgIndex = state.editing;
+    const question = state.editVal.trim();
+    if (msgIndex === null || !question || !hl.thread) return;
+    // The server counts user messages only.
+    const userIndex = state.messages
+      .slice(0, msgIndex)
+      .filter((m) => m.role === "user").length;
+    const previous = state.messages;
+
+    state.messages = [
+      ...state.messages.slice(0, msgIndex),
+      { role: "user", text: question },
+      { role: "loading", text: "" },
+    ];
+    state.editing = null;
+    state.editVal = "";
+    rebuildCard(hl);
+    scheduleUpdate();
+
+    try {
+      await editMessage(hl.thread.id, userIndex, question);
+    } catch (err) {
+      state.messages = previous;
+      rebuildCard(hl);
+      scheduleUpdate();
+      showToast(err instanceof Error ? err.message : String(err));
     }
   }
 
